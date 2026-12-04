@@ -1,0 +1,180 @@
+{
+  "nav": {
+    "overview": "Overview",
+    "assets": "Assets",
+    "assessments": "Assessments",
+    "agents": "AI Agents",
+    "findings": "Findings",
+    "reports": "Reports",
+    "connectors": "Connectors",
+    "settings": "Settings"
+  },
+  "common": {
+    "demo": "DEMO ENVIRONMENT",
+    "search": "Search anything...",
+    "organization": "Acme Corporation",
+    "notifications": "Notifications",
+    "notificationBody": "This demo workspace has no live security events.",
+    "user": "Alex Morgan",
+    "role": "Workspace admin",
+    "all": "All",
+    "status": "Status",
+    "type": "Type",
+    "environment": "Environment",
+    "criticality": "Criticality",
+    "asset": "Asset",
+    "date": "Date",
+    "name": "Name",
+    "details": "Details",
+    "filters": "Filters",
+    "comingSoon": "Coming soon",
+    "notAvailable": "Available in a future release",
+    "viewAll": "View all",
+    "language": "Language",
+    "theme": "Theme",
+    "light": "Light",
+    "dark": "Dark",
+    "system": "System",
+    "empty": "No matching records",
+    "emptyDescription": "Adjust filters to see more demo data.",
+    "version": "Version 2.0 · Preview"
+  },
+  "overview": {
+    "eyebrow": "SECURITY COMMAND CENTER",
+    "title": "Enterprise Security Operations",
+    "subtitle": "AI agents, assets, assessments and security posture in one platform.",
+    "heroBadge": "Unified visibility across your digital estate",
+    "heroAction": "Explore assets",
+    "period": "Last 30 days",
+    "assets": "Total Assets",
+    "findings": "Open Findings",
+    "assessments": "Assessments",
+    "agents": "Active Agents",
+    "severity": "Findings by Severity",
+    "severitySub": "Open findings distribution",
+    "total": "total findings",
+    "critical": "Critical",
+    "high": "High",
+    "medium": "Medium",
+    "low": "Low",
+    "posture": "Security Posture",
+    "postureSub": "Posture trend over the last 30 days",
+    "score": "Posture score",
+    "scoreNote": "Demo score; not a measured security result",
+    "previous": "vs. previous period",
+    "aiAgents": "AI Agents",
+    "aiAgentsSub": "Coordinated intelligence, clear accountability",
+    "recent": "Recent Activity",
+    "recentSub": "Latest events in this demo workspace",
+    "activity": {
+      "scan": "API assessment completed",
+      "finding": "Critical finding identified",
+      "asset": "New asset added to inventory",
+      "report": "Executive report prepared"
+    },
+    "category": {
+      "assessment": "Assessment",
+      "finding": "Finding",
+      "asset": "Asset",
+      "report": "Report"
+    }
+  },
+  "agents": {
+    "orchestrator": "Orchestrator",
+    "orchestratorDesc": "Coordinates tasks and routes work between agents.",
+    "security": "Security Agent",
+    "securityDesc": "Analyzes exposed surfaces and potential risks.",
+    "validation": "Validation Agent",
+    "validationDesc": "Reviews findings and reduces false positives.",
+    "report": "Report Agent",
+    "reportDesc": "Turns findings into clear reports.",
+    "operational": "Demo active",
+    "workflow": "Agent workflow",
+    "workflowDesc": "Conceptual communication between agents",
+    "activity": "Activity snapshot",
+    "detail": "Agent details"
+  },
+  "pages": {
+    "assets": {
+      "title": "Asset Inventory",
+      "subtitle": "One view of the digital estate and its exposure.",
+      "total": "Total assets",
+      "production": "Production",
+      "critical": "Critical assets",
+      "table": "All assets"
+    },
+    "assessments": {
+      "title": "Assessments",
+      "subtitle": "Track scope, progress and review history.",
+      "total": "Total assessments",
+      "completed": "Completed",
+      "inReview": "In review",
+      "table": "Assessment history",
+      "progress": "Progress",
+      "target": "Target"
+    },
+    "agents": {
+      "title": "AI Agents",
+      "subtitle": "Four specialized agents working as one security team."
+    },
+    "findings": {
+      "title": "Findings",
+      "subtitle": "Prioritize, review and track security observations.",
+      "table": "Finding register",
+      "finding": "Finding",
+      "evidence": "Evidence details",
+      "evidenceBody": "Evidence will appear here when real assessments are connected."
+    },
+    "reports": {
+      "title": "Reports",
+      "subtitle": "Technical depth and executive clarity in one place.",
+      "table": "Report library",
+      "generate": "Generate report"
+    },
+    "connectors": {
+      "title": "Connectors",
+      "subtitle": "Bring your environments together in one security view.",
+      "available": "Integration roadmap",
+      "availableSub": "Connector configuration will be added in a future release.",
+      "configure": "Configure connector"
+    },
+    "settings": {
+      "title": "Settings",
+      "subtitle": "Manage workspace preferences and upcoming capabilities.",
+      "appearance": "Appearance",
+      "appearanceSub": "Choose the look of your workspace.",
+      "language": "Language",
+      "languageSub": "Choose your preferred language.",
+      "organization": "Organization",
+      "organizationSub": "Demo organization information.",
+      "ai": "AI configuration",
+      "aiSub": "Provider and model settings are coming in a future release.",
+      "orgName": "Organization name",
+      "workspaceMode": "Workspace mode"
+    }
+  },
+  "status": {
+    "Monitored": "Monitored",
+    "Pending": "Pending",
+    "Completed": "Completed",
+    "In review": "In review",
+    "Planned": "Planned",
+    "Open": "Open",
+    "Resolved": "Resolved",
+    "Ready": "Ready",
+    "Draft": "Draft",
+    "Coming soon": "Coming soon"
+  },
+  "terms": {
+    "Production": "Production",
+    "Internal": "Internal",
+    "Staging": "Staging",
+    "Development": "Development",
+    "Critical": "Critical",
+    "High": "High",
+    "Medium": "Medium",
+    "Low": "Low",
+    "Technical": "Technical",
+    "Executive": "Executive"
+  }
+}

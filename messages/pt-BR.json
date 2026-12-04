@@ -1,0 +1,180 @@
+{
+  "nav": {
+    "overview": "Visão geral",
+    "assets": "Ativos",
+    "assessments": "Avaliações",
+    "agents": "Agentes de IA",
+    "findings": "Achados",
+    "reports": "Relatórios",
+    "connectors": "Conectores",
+    "settings": "Configurações"
+  },
+  "common": {
+    "demo": "AMBIENTE DE DEMONSTRAÇÃO",
+    "search": "Pesquisar...",
+    "organization": "Acme Corporation",
+    "notifications": "Notificações",
+    "notificationBody": "Este ambiente de demonstração não tem eventos de segurança reais.",
+    "user": "Alex Morgan",
+    "role": "Admin do espaço",
+    "all": "Todos",
+    "status": "Status",
+    "type": "Tipo",
+    "environment": "Ambiente",
+    "criticality": "Criticidade",
+    "asset": "Ativo",
+    "date": "Data",
+    "name": "Nome",
+    "details": "Detalhes",
+    "filters": "Filtros",
+    "comingSoon": "Em breve",
+    "notAvailable": "Disponível em uma versão futura",
+    "viewAll": "Ver todos",
+    "language": "Idioma",
+    "theme": "Tema",
+    "light": "Claro",
+    "dark": "Escuro",
+    "system": "Sistema",
+    "empty": "Nenhum registro encontrado",
+    "emptyDescription": "Ajuste os filtros para ver mais dados demonstrativos.",
+    "version": "Versão 2.0 · Prévia"
+  },
+  "overview": {
+    "eyebrow": "CENTRAL DE OPERAÇÕES DE SEGURANÇA",
+    "title": "Operações de Segurança Empresarial",
+    "subtitle": "Agentes de IA, ativos, avaliações e postura de segurança em uma só plataforma.",
+    "heroBadge": "Visibilidade unificada do ambiente digital",
+    "heroAction": "Explorar ativos",
+    "period": "Últimos 30 dias",
+    "assets": "Total de ativos",
+    "findings": "Achados abertos",
+    "assessments": "Avaliações",
+    "agents": "Agentes ativos",
+    "severity": "Achados por severidade",
+    "severitySub": "Distribuição dos achados abertos",
+    "total": "achados no total",
+    "critical": "Crítico",
+    "high": "Alto",
+    "medium": "Médio",
+    "low": "Baixo",
+    "posture": "Postura de segurança",
+    "postureSub": "Evolução da postura nos últimos 30 dias",
+    "score": "Pontuação de postura",
+    "scoreNote": "Pontuação demonstrativa; não é uma medição real",
+    "previous": "vs. período anterior",
+    "aiAgents": "Agentes de IA",
+    "aiAgentsSub": "Inteligência coordenada e responsabilidades claras",
+    "recent": "Atividade recente",
+    "recentSub": "Últimos eventos deste ambiente de demonstração",
+    "activity": {
+      "scan": "Avaliação da API concluída",
+      "finding": "Achado crítico identificado",
+      "asset": "Novo ativo adicionado ao inventário",
+      "report": "Relatório executivo preparado"
+    },
+    "category": {
+      "assessment": "Avaliação",
+      "finding": "Achado",
+      "asset": "Ativo",
+      "report": "Relatório"
+    }
+  },
+  "agents": {
+    "orchestrator": "Orquestrador",
+    "orchestratorDesc": "Coordena tarefas e distribui o trabalho entre agentes.",
+    "security": "Agente de Segurança",
+    "securityDesc": "Analisa superfícies expostas e riscos potenciais.",
+    "validation": "Agente de Validação",
+    "validationDesc": "Revisa achados e reduz falsos positivos.",
+    "report": "Agente de Relatórios",
+    "reportDesc": "Transforma achados em relatórios claros.",
+    "operational": "Ativo na demonstração",
+    "workflow": "Fluxo dos agentes",
+    "workflowDesc": "Comunicação conceitual entre agentes",
+    "activity": "Resumo de atividade",
+    "detail": "Detalhes do agente"
+  },
+  "pages": {
+    "assets": {
+      "title": "Inventário de ativos",
+      "subtitle": "Uma visão do ambiente digital e sua exposição.",
+      "total": "Total de ativos",
+      "production": "Produção",
+      "critical": "Ativos críticos",
+      "table": "Todos os ativos"
+    },
+    "assessments": {
+      "title": "Avaliações",
+      "subtitle": "Acompanhe escopo, progresso e histórico de análises.",
+      "total": "Total de avaliações",
+      "completed": "Concluídas",
+      "inReview": "Em análise",
+      "table": "Histórico de avaliações",
+      "progress": "Progresso",
+      "target": "Alvo"
+    },
+    "agents": {
+      "title": "Agentes de IA",
+      "subtitle": "Quatro agentes especializados como uma equipe de segurança."
+    },
+    "findings": {
+      "title": "Achados",
+      "subtitle": "Priorize, analise e acompanhe observações de segurança.",
+      "table": "Registro de achados",
+      "finding": "Achado",
+      "evidence": "Detalhes de evidência",
+      "evidenceBody": "As evidências aparecerão aqui quando avaliações reais forem conectadas."
+    },
+    "reports": {
+      "title": "Relatórios",
+      "subtitle": "Profundidade técnica e clareza executiva em um só lugar.",
+      "table": "Biblioteca de relatórios",
+      "generate": "Gerar relatório"
+    },
+    "connectors": {
+      "title": "Conectores",
+      "subtitle": "Reúna seus ambientes em uma visão de segurança.",
+      "available": "Roteiro de integrações",
+      "availableSub": "A configuração de conectores será adicionada em uma versão futura.",
+      "configure": "Configurar conector"
+    },
+    "settings": {
+      "title": "Configurações",
+      "subtitle": "Gerencie preferências e futuras funcionalidades.",
+      "appearance": "Aparência",
+      "appearanceSub": "Escolha o visual do seu espaço.",
+      "language": "Idioma",
+      "languageSub": "Escolha seu idioma preferido.",
+      "organization": "Organização",
+      "organizationSub": "Informações da organização de demonstração.",
+      "ai": "Configuração de IA",
+      "aiSub": "Configurações de provedores e modelos virão em uma versão futura.",
+      "orgName": "Nome da organização",
+      "workspaceMode": "Modo do espaço"
+    }
+  },
+  "status": {
+    "Monitored": "Monitorado",
+    "Pending": "Pendente",
+    "Completed": "Concluída",
+    "In review": "Em análise",
+    "Planned": "Planejada",
+    "Open": "Aberto",
+    "Resolved": "Resolvido",
+    "Ready": "Pronto",
+    "Draft": "Rascunho",
+    "Coming soon": "Em breve"
+  },
+  "terms": {
+    "Production": "Produção",
+    "Internal": "Interno",
+    "Staging": "Homologação",
+    "Development": "Desenvolvimento",
+    "Critical": "Crítico",
+    "High": "Alto",
+    "Medium": "Médio",
+    "Low": "Baixo",
+    "Technical": "Técnico",
+    "Executive": "Executivo"
+  }
+}
