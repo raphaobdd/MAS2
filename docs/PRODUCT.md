@@ -1,3 +1,5 @@
 # Produto
 
-MAS 2.0 reúne visão de ativos, avaliações, achados, agentes, relatórios e conectores em um espaço empresarial bilíngue. Nesta etapa, todas as informações são demonstrativas e identificadas como DEMO. Ações de segurança ainda não disponíveis estão desabilitadas.
+MAS 2.0 reúne ativos, avaliações, achados, relatórios, tarefas e conectores em uma interface bilíngue. O modo demonstração usa dados fictícios. O modo operacional permite registrar e acompanhar dados próprios mediante login.
+
+Avaliações são registros de planejamento e acompanhamento, não varreduras. Achados são inseridos por usuários ou sistemas integrados; não constituem confirmação automática de vulnerabilidades. Relatórios resumem os registros existentes. Conectores importam inventário por HTTPS a partir de hosts explicitamente permitidos.

@@ -7,20 +7,32 @@
     "build": "next build",
     "start": "next start",
     "lint": "biome check",
-    "format": "biome format --write"
+    "format": "biome format --write",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test src/lib/*.test.ts",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
+    "worker": "tsx scripts/worker.ts",
+    "connector:worker": "tsx scripts/connector-worker.ts"
   },
   "dependencies": {
+    "@ai-sdk/openai": "^4.0.128",
     "@phosphor-icons/react": "^2.1.10",
+    "ai": "^7.0.188",
+    "better-auth": "^1.7.29",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
+    "drizzle-orm": "^0.45.4",
     "geist": "^1.9.2",
     "next": "16.4.6",
     "next-intl": "^4.16.1",
     "next-themes": "^0.4.6",
+    "postgres": "^4.2.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "recharts": "^3.11.1",
-    "tailwind-merge": "^3.7.1"
+    "tailwind-merge": "^3.7.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@biomejs/biome": "2.4.2",
@@ -28,7 +40,9 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "drizzle-kit": "^0.31.11",
     "tailwindcss": "4.3.3",
+    "tsx": "^4.23.15",
     "typescript": "^5"
   },
   "packageManager": "pnpm@12.21.0"
