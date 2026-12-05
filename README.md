@@ -60,3 +60,5 @@ corepack pnpm test:engine # requer servidor local, .env.local e PostgreSQL de de
 ```
 
 O teste integrado cria dados sintéticos em duas organizações e verifica isolamento, VIEWER, relacionamentos, tarefas, dashboard, arquivamento e auditoria. As capturas das interfaces estão em `screenshots/mas2-002-*.png`. Consulte [o roadmap](docs/ROADMAP.md) para o estado da etapa.
+
+O teste `test:engine` cobre planejamento, aprovação, quatro agentes Mock, SSE, relatório, cancelamento, recuperação de lease, limites, saída inválida e isolamento entre organizações. A publicação do código não ativa chamadas externas de IA ou conectores.

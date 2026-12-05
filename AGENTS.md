@@ -7,3 +7,9 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+## Entregas MAS2 autorizadas
+
+Para cada entrega solicitada e autorizada do MAS2: implementar, validar, atualizar a documentação relevante, criar um commit descritivo e fazer push para a branch de trabalho autorizada. Antes do push, conferir o estado do Git, o diff, os testes e a ausência de segredos ou dados locais no commit. Preservar alterações remotas e não usar force push.
+
+Esta autorização não inclui scanners, operações externas de segurança, serviços pagos ou mudanças na infraestrutura do sistema operacional. Essas ações exigem autorização específica.

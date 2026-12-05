@@ -14,6 +14,8 @@ Pendências para implantação real: política de cadastro, serviço de email op
 
 Implementada localmente: quatro agentes com schemas Zod e provedor Mock, integração OpenAI desativada por padrão, plano versionado com aprovação humana, fila PostgreSQL com lease e recuperação, eventos persistidos e SSE, telas Assessments, AI Agents e AI Providers. O teste integrado usa apenas evidências sintéticas e não interage com ativos.
 
+Validação da entrega: lint, typecheck, 8 testes unitários, testes de integração da MAS2-002 e do motor, e build de produção aprovados no PostgreSQL de desenvolvimento.
+
 Pendente para operação externa: autorização e teste controlado do provedor OpenAI, orçamento e política de dados de clientes. Nenhuma chamada real ao provedor foi feita nesta etapa.
 
 ## MAS2-004
