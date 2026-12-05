@@ -271,6 +271,9 @@ export const jobs = pgTable(
     result: jsonb("result").$type<Record<string, string>>(),
     error: text("error"),
     attempts: integer("attempts").notNull().default(0),
+    leaseOwner: text("lease_owner"),
+    leaseUntil: timestamp("lease_until", { withTimezone: true }),
+    heartbeatAt: timestamp("heartbeat_at", { withTimezone: true }),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
@@ -278,6 +281,7 @@ export const jobs = pgTable(
     index("jobs_status_idx").on(t.status),
     index("jobs_owner_idx").on(t.ownerId),
     index("jobs_org_idx").on(t.organizationId),
+    uniqueIndex("jobs_org_id_idx").on(t.organizationId, t.id),
   ],
 );
 export const connectors = pgTable(
@@ -298,5 +302,285 @@ export const connectors = pgTable(
   (t) => [
     index("connectors_owner_idx").on(t.ownerId),
     index("connectors_org_idx").on(t.organizationId),
+  ],
+);
+
+// MAS2-003: every run artifact is scoped to its organization.
+export const assessmentRuns = pgTable(
+  "assessment_runs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    assessmentId: uuid("assessment_id").notNull(),
+    requestedBy: text("requested_by")
+      .notNull()
+      .references(() => user.id),
+    objective: text("objective").notNull(),
+    status: text("status").notNull().default("DRAFT"),
+    provider: text("provider").notNull().default("mock"),
+    planVersion: integer("plan_version").notNull().default(0),
+    jobId: uuid("job_id"),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("assessment_runs_org_idx").on(t.organizationId),
+    uniqueIndex("assessment_runs_org_id_idx").on(t.organizationId, t.id),
+    foreignKey({
+      name: "assessment_runs_org_assessment_fk",
+      columns: [t.organizationId, t.assessmentId],
+      foreignColumns: [assessments.organizationId, assessments.id],
+    }),
+    foreignKey({
+      name: "assessment_runs_org_job_fk",
+      columns: [t.organizationId, t.jobId],
+      foreignColumns: [jobs.organizationId, jobs.id],
+    }),
+  ],
+);
+
+export const assessmentPlans = pgTable(
+  "assessment_plans",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    runId: uuid("run_id").notNull(),
+    version: integer("version").notNull(),
+    content: jsonb("content").notNull(),
+    hash: text("hash").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("assessment_plans_run_version_idx").on(t.runId, t.version),
+    uniqueIndex("assessment_plans_org_run_id_idx").on(
+      t.organizationId,
+      t.runId,
+      t.id,
+    ),
+    foreignKey({
+      name: "assessment_plans_org_run_fk",
+      columns: [t.organizationId, t.runId],
+      foreignColumns: [assessmentRuns.organizationId, assessmentRuns.id],
+    }),
+  ],
+);
+export const planApprovals = pgTable(
+  "plan_approvals",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    planId: uuid("plan_id")
+      .notNull()
+      .references(() => assessmentPlans.id),
+    runId: uuid("run_id").notNull(),
+    planHash: text("plan_hash").notNull(),
+    decision: text("decision").notNull(),
+    approvedBy: text("approved_by")
+      .notNull()
+      .references(() => user.id),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    foreignKey({
+      name: "plan_approvals_org_run_fk",
+      columns: [t.organizationId, t.runId],
+      foreignColumns: [assessmentRuns.organizationId, assessmentRuns.id],
+    }),
+    foreignKey({
+      name: "plan_approvals_org_plan_fk",
+      columns: [t.organizationId, t.runId, t.planId],
+      foreignColumns: [
+        assessmentPlans.organizationId,
+        assessmentPlans.runId,
+        assessmentPlans.id,
+      ],
+    }),
+  ],
+);
+export const agentRuns = pgTable(
+  "agent_runs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    runId: uuid("run_id").notNull(),
+    agentId: text("agent_id").notNull(),
+    instructionVersion: integer("instruction_version").notNull(),
+    provider: text("provider").notNull(),
+    model: text("model").notNull(),
+    status: text("status").notNull(),
+    input: jsonb("input"),
+    output: jsonb("output"),
+    error: text("error"),
+    durationMs: integer("duration_ms"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("agent_runs_org_run_idx").on(t.organizationId, t.runId),
+    uniqueIndex("agent_runs_org_run_id_idx").on(
+      t.organizationId,
+      t.runId,
+      t.id,
+    ),
+    foreignKey({
+      name: "agent_runs_org_run_fk",
+      columns: [t.organizationId, t.runId],
+      foreignColumns: [assessmentRuns.organizationId, assessmentRuns.id],
+    }),
+  ],
+);
+export const agentMessages = pgTable(
+  "agent_messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    runId: uuid("run_id").notNull(),
+    agentRunId: uuid("agent_run_id")
+      .notNull()
+      .references(() => agentRuns.id),
+    kind: text("kind").notNull(),
+    content: jsonb("content").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    foreignKey({
+      name: "agent_messages_org_run_fk",
+      columns: [t.organizationId, t.runId],
+      foreignColumns: [assessmentRuns.organizationId, assessmentRuns.id],
+    }),
+    foreignKey({
+      name: "agent_messages_org_agent_run_fk",
+      columns: [t.organizationId, t.runId, t.agentRunId],
+      foreignColumns: [agentRuns.organizationId, agentRuns.runId, agentRuns.id],
+    }),
+  ],
+);
+export const evidenceRecords = pgTable(
+  "evidence_records",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    runId: uuid("run_id").notNull(),
+    submittedBy: text("submitted_by")
+      .notNull()
+      .references(() => user.id),
+    source: text("source").notNull(),
+    content: text("content").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("evidence_org_run_idx").on(t.organizationId, t.runId),
+    foreignKey({
+      name: "evidence_org_run_fk",
+      columns: [t.organizationId, t.runId],
+      foreignColumns: [assessmentRuns.organizationId, assessmentRuns.id],
+    }),
+  ],
+);
+export const aiUsage = pgTable(
+  "ai_usage",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    runId: uuid("run_id").notNull(),
+    agentRunId: uuid("agent_run_id")
+      .notNull()
+      .references(() => agentRuns.id),
+    provider: text("provider").notNull(),
+    model: text("model").notNull(),
+    inputTokens: integer("input_tokens").notNull().default(0),
+    outputTokens: integer("output_tokens").notNull().default(0),
+    durationMs: integer("duration_ms").notNull(),
+    costStatus: text("cost_status").notNull().default("unavailable"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    foreignKey({
+      name: "ai_usage_org_run_fk",
+      columns: [t.organizationId, t.runId],
+      foreignColumns: [assessmentRuns.organizationId, assessmentRuns.id],
+    }),
+    foreignKey({
+      name: "ai_usage_org_agent_run_fk",
+      columns: [t.organizationId, t.runId, t.agentRunId],
+      foreignColumns: [agentRuns.organizationId, agentRuns.runId, agentRuns.id],
+    }),
+  ],
+);
+export const executionEvents = pgTable(
+  "execution_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    runId: uuid("run_id").notNull(),
+    kind: text("kind").notNull(),
+    detail: jsonb("detail").notNull().default({}),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("execution_events_org_run_idx").on(
+      t.organizationId,
+      t.runId,
+      t.createdAt,
+    ),
+    foreignKey({
+      name: "execution_events_org_run_fk",
+      columns: [t.organizationId, t.runId],
+      foreignColumns: [assessmentRuns.organizationId, assessmentRuns.id],
+    }),
+  ],
+);
+export const agentSettings = pgTable(
+  "agent_settings",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    agentId: text("agent_id").notNull(),
+    provider: text("provider").notNull().default("mock"),
+    model: text("model").notNull().default("mock-v1"),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("agent_settings_org_agent_idx").on(t.organizationId, t.agentId),
   ],
 );

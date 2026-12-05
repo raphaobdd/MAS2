@@ -1,0 +1,498 @@
+﻿import { randomUUID } from "node:crypto";
+import { and, eq, sql } from "drizzle-orm";
+import { db } from "../src/db";
+import {
+  agentRuns,
+  agentSettings,
+  assessmentPlans,
+  assessmentRuns,
+  assessments,
+  assets,
+  evidenceRecords,
+  jobs,
+  planApprovals,
+  reports,
+} from "../src/db/schema";
+import {
+  limits,
+  planSchema,
+  reportSchema,
+  securitySchema,
+  validatePlan,
+  validationSchema,
+} from "../src/lib/engine/definitions";
+import { executeAgent, hashPlan, recordEvent } from "../src/lib/engine/store";
+import { generateReportContent } from "../src/lib/report-orchestrator";
+
+const workerId = randomUUID();
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+async function claim() {
+  const rows = await db().execute<{ id: string }>(
+    sql`WITH capacity AS (SELECT count(*) AS n FROM jobs, (SELECT pg_advisory_xact_lock(424242)) AS guard WHERE kind IN ('assessment_plan','assessment_execute') AND status='running' AND lease_until>now()) UPDATE jobs SET status='running', lease_owner=${workerId}, lease_until=now()+interval '30 seconds', heartbeat_at=now(), attempts=attempts+1, updated_at=now() WHERE id=(SELECT id FROM jobs WHERE kind IN ('assessment_plan','assessment_execute') AND (status='queued' OR (status='running' AND lease_until<now())) AND attempts<${limits.maxAttempts} ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1) AND (SELECT n FROM capacity)<${limits.maxConcurrent} RETURNING id`,
+  );
+  return rows[0]?.id;
+}
+async function runJob(jobId: string) {
+  const database = db();
+  const [job] = await database.select().from(jobs).where(eq(jobs.id, jobId));
+  if (!job || !job.input.runId) return;
+  const runId = job.input.runId;
+  const controller = new AbortController();
+  const verify = async () => {
+    const [state] = await database
+      .select({
+        status: jobs.status,
+        leaseOwner: jobs.leaseOwner,
+        leaseValid: sql<boolean>`${jobs.leaseUntil} > now()`,
+      })
+      .from(jobs)
+      .where(eq(jobs.id, jobId));
+    const [run] = await database
+      .select({ status: assessmentRuns.status, jobId: assessmentRuns.jobId })
+      .from(assessmentRuns)
+      .where(
+        and(
+          eq(assessmentRuns.id, runId),
+          eq(assessmentRuns.organizationId, job.organizationId),
+        ),
+      );
+    return (
+      state?.status === "running" &&
+      state.leaseOwner === workerId &&
+      state.leaseValid &&
+      run?.jobId === jobId &&
+      run.status !== "CANCELLED"
+    );
+  };
+  const heartbeat = setInterval(async () => {
+    try {
+      const rows = await database
+        .update(jobs)
+        .set({
+          leaseUntil: sql`now() + interval '30 seconds'`,
+          heartbeatAt: sql`now()`,
+        })
+        .where(
+          and(
+            eq(jobs.id, jobId),
+            eq(jobs.leaseOwner, workerId),
+            eq(jobs.status, "running"),
+          ),
+        )
+        .returning({ id: jobs.id });
+      if (!rows.length) controller.abort();
+    } catch {
+      controller.abort();
+    }
+  }, limits.heartbeatMs);
+  const deadline = setTimeout(() => controller.abort(), limits.maxRunMs);
+  try {
+    if (!(await verify())) return;
+    const [run] = await database
+      .select()
+      .from(assessmentRuns)
+      .where(
+        and(
+          eq(assessmentRuns.id, runId),
+          eq(assessmentRuns.organizationId, job.organizationId),
+        ),
+      );
+    if (!run) throw new Error("Run missing");
+    const [assessment] = await database
+      .select()
+      .from(assessments)
+      .where(
+        and(
+          eq(assessments.id, run.assessmentId),
+          eq(assessments.organizationId, run.organizationId),
+        ),
+      );
+    const [asset] = assessment
+      ? await database
+          .select({ name: assets.name })
+          .from(assets)
+          .where(
+            and(
+              eq(assets.id, assessment.assetId),
+              eq(assets.organizationId, run.organizationId),
+            ),
+          )
+      : [];
+    if (!asset) throw new Error("Asset missing");
+    const evidence = await database
+      .select({
+        id: evidenceRecords.id,
+        source: evidenceRecords.source,
+        content: evidenceRecords.content,
+      })
+      .from(evidenceRecords)
+      .where(
+        and(
+          eq(evidenceRecords.runId, run.id),
+          eq(evidenceRecords.organizationId, run.organizationId),
+        ),
+      )
+      .limit(limits.maxEvidence);
+    const base = { objective: run.objective, assetName: asset.name, evidence };
+    async function configFor(agentId: string) {
+      const [setting] = await database
+        .select()
+        .from(agentSettings)
+        .where(
+          and(
+            eq(agentSettings.organizationId, run.organizationId),
+            eq(agentSettings.agentId, agentId),
+          ),
+        );
+      return {
+        model: setting?.model ?? "mock-v1",
+        provider: (setting?.provider ?? "mock") as "mock" | "openai",
+      };
+    }
+    async function completedOutput(agentId: string) {
+      const rows = await database
+        .select({ output: agentRuns.output })
+        .from(agentRuns)
+        .where(
+          and(
+            eq(agentRuns.organizationId, run.organizationId),
+            eq(agentRuns.runId, run.id),
+            eq(agentRuns.agentId, agentId),
+            eq(agentRuns.status, "COMPLETED"),
+          ),
+        )
+        .orderBy(sql`${agentRuns.createdAt} DESC`)
+        .limit(1);
+      return rows[0]?.output;
+    }
+    if (job.kind === "assessment_plan") {
+      if (run.status !== "PLANNING") throw new Error("Run state changed");
+      const config = await configFor("orchestrator");
+      const output = validatePlan(
+        planSchema.parse(
+          (await completedOutput("orchestrator")) ??
+            (await executeAgent(
+              "orchestrator",
+              run,
+              base,
+              config.model,
+              config.provider,
+              workerId,
+              controller.signal,
+              verify,
+            )),
+        ),
+      );
+      if (!(await verify())) throw new Error("Run cancelled or lease lost");
+      await database.transaction(async (tx) => {
+        const [current] = await tx
+          .select()
+          .from(assessmentRuns)
+          .where(eq(assessmentRuns.id, run.id))
+          .for("update");
+        if (current?.status !== "PLANNING" || current.jobId !== jobId)
+          throw new Error("Run state changed");
+        const version = current.planVersion + 1;
+        await tx.insert(assessmentPlans).values({
+          organizationId: run.organizationId,
+          runId: run.id,
+          version,
+          content: output,
+          hash: hashPlan(output),
+        });
+        await tx
+          .update(assessmentRuns)
+          .set({
+            status: "AWAITING_APPROVAL",
+            planVersion: version,
+            updatedAt: new Date(),
+          })
+          .where(eq(assessmentRuns.id, run.id));
+        await tx
+          .update(jobs)
+          .set({
+            status: "completed",
+            leaseOwner: null,
+            leaseUntil: null,
+            updatedAt: new Date(),
+            result: { planVersion: String(version) },
+          })
+          .where(
+            and(
+              eq(jobs.id, jobId),
+              eq(jobs.leaseOwner, workerId),
+              eq(jobs.status, "running"),
+            ),
+          );
+        await recordEvent(tx, run.organizationId, run.id, "plan.ready", {
+          version,
+        });
+      });
+    } else if (job.kind === "assessment_execute") {
+      const [approval] = await database
+        .select()
+        .from(planApprovals)
+        .where(
+          and(
+            eq(planApprovals.runId, run.id),
+            eq(planApprovals.organizationId, run.organizationId),
+            eq(planApprovals.decision, "APPROVED"),
+          ),
+        );
+      const [plan] = await database
+        .select()
+        .from(assessmentPlans)
+        .where(
+          and(
+            eq(assessmentPlans.runId, run.id),
+            eq(assessmentPlans.organizationId, run.organizationId),
+            eq(assessmentPlans.version, run.planVersion),
+          ),
+        );
+      if (
+        !approval ||
+        !plan ||
+        approval.planHash !== plan.hash ||
+        plan.hash !== hashPlan(plan.content)
+      )
+        throw new Error("Exact plan version not approved");
+      await database.transaction(async (tx) => {
+        const [current] = await tx
+          .select()
+          .from(assessmentRuns)
+          .where(eq(assessmentRuns.id, run.id))
+          .for("update");
+        if (
+          (current?.status !== "APPROVED" && current?.status !== "RUNNING") ||
+          current.jobId !== jobId
+        )
+          throw new Error("Run state changed");
+        if (current.status === "APPROVED") {
+          await tx
+            .update(assessmentRuns)
+            .set({
+              status: "RUNNING",
+              startedAt: new Date(),
+              updatedAt: new Date(),
+            })
+            .where(eq(assessmentRuns.id, run.id));
+          await recordEvent(tx, run.organizationId, run.id, "run.started", {
+            planVersion: run.planVersion,
+          });
+        }
+      });
+      const securityConfig = await configFor("security");
+      const security = securitySchema.parse(
+        (await completedOutput("security")) ??
+          (await executeAgent(
+            "security",
+            run,
+            base,
+            securityConfig.model,
+            securityConfig.provider,
+            workerId,
+            controller.signal,
+            verify,
+          )),
+      );
+      const validationConfig = await configFor("validation");
+      const validation = validationSchema.parse(
+        (await completedOutput("validation")) ??
+          (await executeAgent(
+            "validation",
+            run,
+            { ...base, prior: security },
+            validationConfig.model,
+            validationConfig.provider,
+            workerId,
+            controller.signal,
+            verify,
+          )),
+      );
+      const reportConfig = await configFor("report");
+      const reportOutput = reportSchema.parse(
+        (await completedOutput("report")) ??
+          (await executeAgent(
+            "report",
+            run,
+            { ...base, prior: validation },
+            reportConfig.model,
+            reportConfig.provider,
+            workerId,
+            controller.signal,
+            verify,
+          )),
+      );
+      if (!(await verify())) throw new Error("Run cancelled or lease lost");
+      const generated = await generateReportContent(
+        `Assessment: ${run.objective}`,
+        [],
+      );
+      const content = `${generated.content}\n\n## Evidence-only summary\n${reportOutput.summary}\n\n## Limitations\n${reportOutput.limitations.map((v) => `- ${v}`).join("\n")}\n\n## Recommendations\n${reportOutput.recommendations.map((v) => `- ${v}`).join("\n")}`;
+      await database.transaction(async (tx) => {
+        const [current] = await tx
+          .select()
+          .from(assessmentRuns)
+          .where(eq(assessmentRuns.id, run.id))
+          .for("update");
+        if (current?.status !== "RUNNING" || current.jobId !== jobId)
+          throw new Error("Run state changed");
+        const [currentJob] = await tx
+          .select()
+          .from(jobs)
+          .where(eq(jobs.id, jobId))
+          .for("update");
+        if (
+          currentJob?.leaseOwner !== workerId ||
+          currentJob.status !== "running"
+        )
+          throw new Error("Lease lost");
+        const [report] = await tx
+          .insert(reports)
+          .values({
+            organizationId: run.organizationId,
+            ownerId: run.requestedBy,
+            name: `Assessment: ${run.objective.slice(0, 100)}`,
+            type: "Technical",
+            status: "Ready",
+            content,
+          })
+          .returning();
+        await tx
+          .update(assessmentRuns)
+          .set({
+            status: "COMPLETED",
+            finishedAt: new Date(),
+            updatedAt: new Date(),
+          })
+          .where(eq(assessmentRuns.id, run.id));
+        await tx
+          .update(jobs)
+          .set({
+            status: "completed",
+            leaseOwner: null,
+            leaseUntil: null,
+            updatedAt: new Date(),
+            result: {
+              reportId: report.id,
+              stages: "orchestrator,security,validation,report",
+            },
+          })
+          .where(eq(jobs.id, jobId));
+        await recordEvent(tx, run.organizationId, run.id, "run.completed", {
+          reportId: report.id,
+        });
+      });
+    }
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message.slice(0, 200) : "Execution failed";
+    await database.transaction(async (tx) => {
+      const [run] = await tx
+        .select()
+        .from(assessmentRuns)
+        .where(eq(assessmentRuns.id, runId))
+        .for("update");
+      const [currentJob] = await tx
+        .select()
+        .from(jobs)
+        .where(eq(jobs.id, jobId))
+        .for("update");
+      if (
+        currentJob?.leaseOwner !== workerId ||
+        currentJob.status !== "running"
+      )
+        return;
+      const retry =
+        currentJob.attempts < limits.maxAttempts &&
+        run?.status !== "CANCELLED" &&
+        !controller.signal.aborted;
+      await tx
+        .update(jobs)
+        .set({
+          status: retry ? "queued" : "failed",
+          leaseOwner: null,
+          leaseUntil: null,
+          error: message,
+          updatedAt: new Date(),
+        })
+        .where(eq(jobs.id, jobId));
+      if (!retry && run?.status !== "CANCELLED")
+        await tx
+          .update(assessmentRuns)
+          .set({
+            status: "FAILED",
+            finishedAt: new Date(),
+            updatedAt: new Date(),
+          })
+          .where(eq(assessmentRuns.id, runId));
+      if (run)
+        await recordEvent(
+          tx,
+          run.organizationId,
+          run.id,
+          retry ? "run.retry" : "run.failed",
+          {
+            attempts: currentJob.attempts,
+            error: "Execution failed or output invalid",
+          },
+        );
+    });
+  } finally {
+    clearInterval(heartbeat);
+    clearTimeout(deadline);
+  }
+}
+async function expireExhausted() {
+  const rows = await db().execute<{
+    id: string;
+    run_id: string;
+    organization_id: string;
+  }>(
+    sql`UPDATE jobs SET status='failed', lease_owner=NULL, lease_until=NULL, error='Attempt limit reached after lease expiry', updated_at=now() WHERE kind IN ('assessment_plan','assessment_execute') AND status='running' AND lease_until<now() AND attempts>=${limits.maxAttempts} RETURNING id, input->>'runId' AS run_id, organization_id`,
+  );
+  for (const row of rows)
+    await db().transaction(async (tx) => {
+      const [run] = await tx
+        .select()
+        .from(assessmentRuns)
+        .where(
+          and(
+            eq(assessmentRuns.id, row.run_id),
+            eq(assessmentRuns.organizationId, row.organization_id),
+          ),
+        )
+        .for("update");
+      if (run && run.status !== "CANCELLED" && run.status !== "COMPLETED") {
+        await tx
+          .update(assessmentRuns)
+          .set({
+            status: "FAILED",
+            finishedAt: new Date(),
+            updatedAt: new Date(),
+          })
+          .where(eq(assessmentRuns.id, run.id));
+        await recordEvent(tx, run.organizationId, run.id, "run.failed", {
+          reason: "Attempt limit reached",
+        });
+      }
+    });
+}
+export async function runOnce() {
+  await expireExhausted();
+  const id = await claim();
+  if (!id) return false;
+  await runJob(id);
+  return true;
+}
+async function main() {
+  if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is required");
+  while (true) {
+    if (!(await runOnce())) await sleep(2000);
+  }
+}
+if (process.argv[1]?.includes("engine-worker"))
+  main().catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  });

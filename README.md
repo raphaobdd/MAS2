@@ -23,6 +23,21 @@ Abra http://localhost:3000, cadastre-se, crie uma organização e registre um at
 
 Para produção local, use `corepack pnpm build` e `corepack pnpm start`. O worker de relatórios usa a mesma `DATABASE_URL`; execute `corepack pnpm worker` em outro terminal. A geração é determinística nesta etapa, mesmo que exista `OPENAI_API_KEY`.
 
+## Motor de agentes MAS2-003
+
+Em **Assessments**, crie uma avaliação de evidências sintéticas ou fornecidas explicitamente, solicite o plano e aguarde aprovação de OWNER ou ADMIN. O plano não autoriza ferramentas. O worker executa Orchestrator, Security, Validation e Report em sequência; nenhuma etapa faz requisição ao ativo. **AI Agents** mostra agentes, execuções, consumo e eventos. **Settings → AI Providers** configura modelo e provedor por agente.
+
+O provedor padrão é Mock determinístico. Para processar a fila em outro terminal, carregue a mesma URL do banco e execute:
+
+```powershell
+$env:DATABASE_URL = (Get-Content .env.local | Where-Object { $_ -like 'DATABASE_URL=*' }).Substring(13)
+corepack pnpm engine:worker
+```
+
+O worker usa lease, heartbeat, até três tentativas e recuperação de tarefas abandonadas. O stream SSE em `/api/engine/runs/{id}/events` exige sessão e associação à organização e aceita `Last-Event-ID` para recuperar eventos. As migrations `0003` a `0006` adicionam as entidades do motor, restrições de organização e horários com fuso sem apagar dados da MAS2-002.
+
+OpenAI está integrado pelo AI SDK, mas chamadas externas ficam desativadas por padrão. Somente uma autorização explícita, chave de servidor e `AI_EXTERNAL_EXECUTION_APPROVED=true` permitem selecionar OpenAI; **a integração real não foi executada nesta entrega**. Nenhuma chave é enviada ao navegador ou salva no banco. O relatório gerado com Mock usa dados fornecidos e identifica limites de verificação.
+
 ## Permissões e dados
 
 OWNER gerencia a organização e todos os recursos. ADMIN gerencia membros comuns, ativos, avaliações, achados, relatórios e conectores. ANALYST gerencia ativos, registra avaliações e achados e gera relatórios. VIEWER tem somente leitura. A API revalida a sessão e a associação à organização ativa em cada operação. O último OWNER não pode ser removido. Convites expiram em sete dias, são de uso único e são entregues por link; nenhum email é enviado.
@@ -41,6 +56,7 @@ corepack pnpm typecheck
 corepack pnpm test
 corepack pnpm build
 corepack pnpm test:integration # requer servidor local e PostgreSQL de desenvolvimento
+corepack pnpm test:engine # requer servidor local, .env.local e PostgreSQL de desenvolvimento
 ```
 
 O teste integrado cria dados sintéticos em duas organizações e verifica isolamento, VIEWER, relacionamentos, tarefas, dashboard, arquivamento e auditoria. As capturas das interfaces estão em `screenshots/mas2-002-*.png`. Consulte [o roadmap](docs/ROADMAP.md) para o estado da etapa.

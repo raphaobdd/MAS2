@@ -5,6 +5,8 @@ export type Permission =
   | "assets.write"
   | "assessments.create"
   | "assessments.update"
+  | "assessment_runs.approve"
+  | "agents.configure"
   | "findings.write"
   | "reports.write"
   | "connectors.write"
@@ -18,6 +20,8 @@ const grants: Record<Role, readonly Permission[]> = {
     "assets.write",
     "assessments.create",
     "assessments.update",
+    "assessment_runs.approve",
+    "agents.configure",
     "findings.write",
     "reports.write",
     "connectors.write",
@@ -29,6 +33,8 @@ const grants: Record<Role, readonly Permission[]> = {
     "assets.write",
     "assessments.create",
     "assessments.update",
+    "assessment_runs.approve",
+    "agents.configure",
     "findings.write",
     "reports.write",
     "connectors.write",

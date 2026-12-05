@@ -10,6 +10,12 @@ Implementada nesta etapa: organizações e convites por link, OWNER/ADMIN/ANALYS
 
 Pendências para implantação real: política de cadastro, serviço de email opcional, gestão de segredos e backup, observabilidade e validação das políticas de integrações externas. Nenhuma dessas pendências impede o uso funcional no ambiente local autorizado.
 
-## MAS2-003
+## MAS2-003 — Multi-Agent Engine
 
-Não iniciada. O motor multiagente depende de desenho e autorização próprios.
+Implementada localmente: quatro agentes com schemas Zod e provedor Mock, integração OpenAI desativada por padrão, plano versionado com aprovação humana, fila PostgreSQL com lease e recuperação, eventos persistidos e SSE, telas Assessments, AI Agents e AI Providers. O teste integrado usa apenas evidências sintéticas e não interage com ativos.
+
+Pendente para operação externa: autorização e teste controlado do provedor OpenAI, orçamento e política de dados de clientes. Nenhuma chamada real ao provedor foi feita nesta etapa.
+
+## MAS2-004
+
+Não iniciada.

@@ -11,9 +11,11 @@
     "typecheck": "tsc --noEmit",
     "test": "tsx --test src/lib/*.test.ts",
     "test:integration": "tsx tests/enterprise-smoke.ts",
+    "test:engine": "node --env-file=.env.local --import tsx tests/engine-smoke.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "worker": "tsx scripts/worker.ts",
+    "engine:worker": "tsx scripts/engine-worker.ts",
     "connector:worker": "tsx scripts/connector-worker.ts"
   },
   "dependencies": {

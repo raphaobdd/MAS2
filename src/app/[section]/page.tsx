@@ -1,7 +1,7 @@
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { AssetsPage } from "@/features/assets-page";
+import { EngineConsole } from "@/features/engine-console";
 import { FeaturePage } from "@/features/feature-page";
-import { JobsPage } from "@/features/jobs-page";
 import { OperationalPage } from "@/features/operational-page";
 import { requireOperationalPage } from "@/lib/page-access";
 
@@ -28,9 +28,10 @@ export default async function Page({
   if (!sections.includes(section as (typeof sections)[number])) notFound();
   if (process.env.DATABASE_URL) {
     await requireOperationalPage();
-    if (section === "settings") redirect("/organizations");
+    if (section === "settings") return <EngineConsole view="settings" />;
     if (section === "assets") return <AssetsPage />;
-    if (section === "agents") return <JobsPage />;
+    if (section === "agents") return <EngineConsole view="agents" />;
+    if (section === "assessments") return <EngineConsole view="assessments" />;
     return (
       <OperationalPage
         kind={section as "assessments" | "findings" | "reports" | "connectors"}

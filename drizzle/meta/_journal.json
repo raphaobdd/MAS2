@@ -22,6 +22,34 @@
       "when": 1796440075936,
       "tag": "0002_steady_catseye",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796485372990,
+      "tag": "0003_greedy_blindfold",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796485405977,
+      "tag": "0004_sparkling_the_anarchist",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796486768038,
+      "tag": "0005_clammy_mauler",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796486991403,
+      "tag": "0006_foamy_loki",
+      "breakpoints": true
     }
   ]
 }
