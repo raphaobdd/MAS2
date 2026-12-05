@@ -1,83 +1,90 @@
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { assessments, assets, connectors, findings } from "@/db/schema";
-import { badRequest, owner, unauthorized, unavailable } from "@/lib/api";
+import { assessments, auditEvents, findings } from "@/db/schema";
+import { authorize, badRequest } from "@/lib/api";
 
 type Params = { params: Promise<{ kind: string; id: string }> };
-const statusSchemas = {
-  assets: z.object({ status: z.enum(["Pending", "Monitored"]) }),
-  assessments: z.object({
-    status: z.enum(["Planned", "In review", "Completed"]),
-    progress: z.number().int().min(0).max(100).optional(),
-  }),
-  findings: z.object({ status: z.enum(["Open", "In review", "Resolved"]) }),
-};
 
 export async function PATCH(request: Request, { params }: Params) {
-  if (!process.env.DATABASE_URL) return unavailable();
-  const userId = await owner(request);
-  if (!userId) return unauthorized();
   const { kind, id } = await params;
   if (!z.uuid().safeParse(id).success) return badRequest("Invalid id");
+  if (kind !== "assessments" && kind !== "findings")
+    return Response.json({ error: "Operation unavailable" }, { status: 405 });
+  const context = await authorize(
+    request,
+    kind === "assessments" ? "assessments.update" : "findings.write",
+  );
+  if (context instanceof Response) return context;
   let body: unknown;
   try {
     body = await request.json();
   } catch {
     return badRequest("Invalid JSON");
   }
-  const database = db();
-  if (kind === "connectors") {
+  if (kind === "assessments") {
     const parsed = z
-      .object({ status: z.enum(["disabled", "enabled"]) })
+      .object({
+        status: z.enum(["Planned", "In review", "Completed"]),
+        progress: z.number().int().min(0).max(100).optional(),
+      })
       .safeParse(body);
     if (!parsed.success) return badRequest(parsed.error.message);
-    const [row] = await database
-      .update(connectors)
-      .set(parsed.data)
-      .where(and(eq(connectors.id, id), eq(connectors.ownerId, userId)))
-      .returning();
+    const row = await db().transaction(async (tx) => {
+      const [updated] = await tx
+        .update(assessments)
+        .set({
+          ...parsed.data,
+          progress:
+            parsed.data.status === "Completed" ? 100 : parsed.data.progress,
+        })
+        .where(
+          and(
+            eq(assessments.id, id),
+            eq(assessments.organizationId, context.organizationId),
+          ),
+        )
+        .returning();
+      if (updated)
+        await tx.insert(auditEvents).values({
+          organizationId: context.organizationId,
+          userId: context.userId,
+          action: "assessment.update",
+          resource: "assessment",
+          resourceId: id,
+        });
+      return updated;
+    });
     return row
       ? Response.json(row)
       : Response.json({ error: "Not found" }, { status: 404 });
   }
-  if (kind === "assets") {
-    const parsed = statusSchemas.assets.safeParse(body);
-    if (!parsed.success) return badRequest(parsed.error.message);
-    const [row] = await database
-      .update(assets)
-      .set(parsed.data)
-      .where(and(eq(assets.id, id), eq(assets.ownerId, userId)))
-      .returning();
-    return row
-      ? Response.json(row)
-      : Response.json({ error: "Not found" }, { status: 404 });
-  }
-  if (kind === "assessments") {
-    const parsed = statusSchemas.assessments.safeParse(body);
-    if (!parsed.success) return badRequest(parsed.error.message);
-    const progress =
-      parsed.data.status === "Completed" ? 100 : parsed.data.progress;
-    const [row] = await database
-      .update(assessments)
-      .set({ ...parsed.data, progress })
-      .where(and(eq(assessments.id, id), eq(assessments.ownerId, userId)))
-      .returning();
-    return row
-      ? Response.json(row)
-      : Response.json({ error: "Not found" }, { status: 404 });
-  }
-  if (kind === "findings") {
-    const parsed = statusSchemas.findings.safeParse(body);
-    if (!parsed.success) return badRequest(parsed.error.message);
-    const [row] = await database
+  const parsed = z
+    .object({ status: z.enum(["Open", "In review", "Resolved"]) })
+    .safeParse(body);
+  if (!parsed.success) return badRequest(parsed.error.message);
+  const row = await db().transaction(async (tx) => {
+    const [updated] = await tx
       .update(findings)
       .set(parsed.data)
-      .where(and(eq(findings.id, id), eq(findings.ownerId, userId)))
+      .where(
+        and(
+          eq(findings.id, id),
+          eq(findings.organizationId, context.organizationId),
+        ),
+      )
       .returning();
-    return row
-      ? Response.json(row)
-      : Response.json({ error: "Not found" }, { status: 404 });
-  }
-  return badRequest("Unknown resource");
+    if (updated)
+      await tx.insert(auditEvents).values({
+        organizationId: context.organizationId,
+        userId: context.userId,
+        action: "finding.update",
+        resource: "finding",
+        resourceId: id,
+      });
+    return updated;
+  });
+  return row
+    ? Response.json(row)
+    : Response.json({ error: "Not found" }, { status: 404 });
 }

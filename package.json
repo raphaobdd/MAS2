@@ -10,6 +10,7 @@
     "format": "biome format --write",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test src/lib/*.test.ts",
+    "test:integration": "tsx tests/enterprise-smoke.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "worker": "tsx scripts/worker.ts",

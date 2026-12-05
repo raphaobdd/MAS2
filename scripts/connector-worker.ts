@@ -11,7 +11,17 @@ const inventory = z.object({
     .array(
       z.object({
         name: z.string().trim().min(1).max(200),
-        type: z.enum(["API", "Web", "Network", "Code"]),
+        identifier: z.string().trim().min(1).max(255),
+        type: z.enum([
+          "Web Application",
+          "API",
+          "Domain",
+          "IP Address",
+          "Network",
+          "Server",
+          "Repository",
+          "Cloud Resource",
+        ]),
         environment: z.enum([
           "Production",
           "Staging",
@@ -94,7 +104,7 @@ async function runOnce() {
       .where(
         and(
           eq(connectors.id, job.input.connectorId),
-          eq(connectors.ownerId, job.ownerId),
+          eq(connectors.organizationId, job.organizationId),
           eq(connectors.status, "enabled"),
         ),
       );
@@ -106,17 +116,28 @@ async function runOnce() {
           .select({ id: assets.id })
           .from(assets)
           .where(
-            and(eq(assets.ownerId, job.ownerId), eq(assets.name, item.name)),
+            and(
+              eq(assets.organizationId, job.organizationId),
+              eq(assets.identifier, item.identifier),
+            ),
           );
         if (existing)
           await tx
             .update(assets)
             .set({ ...item, status: "Monitored" })
-            .where(eq(assets.id, existing.id));
+            .where(
+              and(
+                eq(assets.id, existing.id),
+                eq(assets.organizationId, job.organizationId),
+              ),
+            );
         else
-          await tx
-            .insert(assets)
-            .values({ ...item, ownerId: job.ownerId, status: "Monitored" });
+          await tx.insert(assets).values({
+            ...item,
+            organizationId: job.organizationId,
+            ownerId: job.ownerId,
+            status: "Monitored",
+          });
       }
       await tx
         .update(jobs)
@@ -144,6 +165,10 @@ async function runOnce() {
 }
 
 async function main() {
+  if (process.env.CONNECTOR_EXECUTION_APPROVED !== "true")
+    throw new Error(
+      "External connector execution is disabled pending policy validation",
+    );
   if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is required");
   while (true)
     if (!(await runOnce()))

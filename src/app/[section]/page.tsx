@@ -1,7 +1,9 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { AssetsPage } from "@/features/assets-page";
 import { FeaturePage } from "@/features/feature-page";
 import { JobsPage } from "@/features/jobs-page";
 import { OperationalPage } from "@/features/operational-page";
+import { requireOperationalPage } from "@/lib/page-access";
 
 export const dynamic = "force-dynamic";
 
@@ -24,23 +26,14 @@ export default async function Page({
 }) {
   const { section } = await params;
   if (!sections.includes(section as (typeof sections)[number])) notFound();
-  if (process.env.DATABASE_URL && section === "agents") return <JobsPage />;
-  if (
-    process.env.DATABASE_URL &&
-    ["assets", "assessments", "findings", "reports", "connectors"].includes(
-      section,
-    )
-  ) {
+  if (process.env.DATABASE_URL) {
+    await requireOperationalPage();
+    if (section === "settings") redirect("/organizations");
+    if (section === "assets") return <AssetsPage />;
+    if (section === "agents") return <JobsPage />;
     return (
       <OperationalPage
-        kind={
-          section as
-            | "assets"
-            | "assessments"
-            | "findings"
-            | "reports"
-            | "connectors"
-        }
+        kind={section as "assessments" | "findings" | "reports" | "connectors"}
       />
     );
   }

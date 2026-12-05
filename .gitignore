@@ -2,6 +2,8 @@
 
 # dependencies
 /node_modules
+/.local/
+/.playwright-mcp/
 /.pnp
 .pnp.*
 .yarn/*

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useLocale } from "next-intl";
 import { useEffect, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 
@@ -14,6 +15,7 @@ type Job = {
 };
 
 export function JobsPage() {
+  const pt = useLocale() === "pt-BR";
   const { data: session, isPending } = authClient.useSession();
   const [jobs, setJobs] = useState<Job[]>([]);
   const [error, setError] = useState("");
@@ -34,14 +36,21 @@ export function JobsPage() {
       active = false;
     };
   }, [session]);
-  if (isPending) return <div className="panel setting-panel">Loading…</div>;
+  if (isPending)
+    return (
+      <div className="panel setting-panel">
+        {pt ? "Carregando…" : "Loading…"}
+      </div>
+    );
   if (!session)
     return (
       <div className="panel setting-panel">
-        <h1>Jobs</h1>
-        <p>Sign in to see your jobs.</p>
-        <Link className="primary-btn" href="/assets">
-          Sign in
+        <h1>{pt ? "Tarefas" : "Jobs"}</h1>
+        <p>
+          {pt ? "Entre para ver suas tarefas." : "Sign in to see your jobs."}
+        </p>
+        <Link className="primary-btn" href="/login">
+          {pt ? "Entrar" : "Sign in"}
         </Link>
       </div>
     );
@@ -50,15 +59,19 @@ export function JobsPage() {
       <div className="page-heading">
         <div>
           <span className="eyebrow">LIVE DATA</span>
-          <h1>Jobs</h1>
-          <p>Report generation and connector imports</p>
+          <h1>{pt ? "Tarefas" : "Jobs"}</h1>
+          <p>
+            {pt
+              ? "Relatórios determinísticos. Agentes de IA indisponíveis nesta etapa."
+              : "Deterministic reports. AI agents are unavailable in this stage."}
+          </p>
         </div>
         <button
           className="small-link"
           type="button"
           onClick={() => window.location.reload()}
         >
-          Refresh
+          {pt ? "Atualizar" : "Refresh"}
         </button>
       </div>
       <div className="panel">

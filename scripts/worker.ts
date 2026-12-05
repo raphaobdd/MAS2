@@ -18,7 +18,12 @@ async function runOnce() {
     const [report] = await database
       .select()
       .from(reports)
-      .where(and(eq(reports.id, reportId), eq(reports.ownerId, job.ownerId)));
+      .where(
+        and(
+          eq(reports.id, reportId),
+          eq(reports.organizationId, job.organizationId),
+        ),
+      );
     if (!report) throw new Error("Report no longer exists");
     const records = await database
       .select({
@@ -27,7 +32,7 @@ async function runOnce() {
         status: findings.status,
       })
       .from(findings)
-      .where(eq(findings.ownerId, job.ownerId))
+      .where(eq(findings.organizationId, job.organizationId))
       .limit(100);
     const { content, stages } = await generateReportContent(
       report.name,
@@ -37,7 +42,12 @@ async function runOnce() {
       await tx
         .update(reports)
         .set({ content, status: "Ready" })
-        .where(and(eq(reports.id, reportId), eq(reports.ownerId, job.ownerId)));
+        .where(
+          and(
+            eq(reports.id, reportId),
+            eq(reports.organizationId, job.organizationId),
+          ),
+        );
       await tx
         .update(jobs)
         .set({

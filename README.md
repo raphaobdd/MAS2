@@ -1,46 +1,46 @@
-# MAS 2.0
+﻿# MAS 2.0
 
-Plataforma de operações de segurança. Sem banco configurado, a interface continua em modo demonstrativo. Com PostgreSQL configurado, ativos, avaliações, achados, relatórios, conectores e tarefas usam dados persistidos por usuário.
+Plataforma empresarial de operações de segurança. Com PostgreSQL configurado, usa autenticação real, organizações, permissões, ativos persistidos e dashboard operacional. Sem `DATABASE_URL`, mostra uma demonstração identificada como DEMO.
 
-## Iniciar a demonstração
+## Desenvolvimento
+
+Requisitos: Node.js 24, pnpm via Corepack e PostgreSQL 17.
 
 ```powershell
 corepack pnpm install
+Copy-Item .env.example .env.local
+```
+
+Configure `DATABASE_URL`, `BETTER_AUTH_SECRET` aleatório com pelo menos 32 caracteres e `BETTER_AUTH_URL` em `.env.local`. Crie o banco indicado na URL. O Next.js carrega `.env.local`; para o Drizzle Kit, exporte a URL no terminal:
+
+```powershell
+$env:DATABASE_URL = (Get-Content .env.local | Where-Object { $_ -like 'DATABASE_URL=*' }).Substring(13)
+corepack pnpm db:migrate
 corepack pnpm dev
 ```
 
-Abra http://localhost:3000. `GET /api/health` informa `demo` ou `operational`.
+Abra http://localhost:3000, cadastre-se, crie uma organização e registre um ativo. `GET /api/health` informa o modo. O cadastro público cria apenas uma conta sem acesso às organizações existentes; um convite válido vinculado ao email concede acesso.
 
-## Ativar os fluxos persistidos
+Para produção local, use `corepack pnpm build` e `corepack pnpm start`. O worker de relatórios usa a mesma `DATABASE_URL`; execute `corepack pnpm worker` em outro terminal. A geração é determinística nesta etapa, mesmo que exista `OPENAI_API_KEY`.
 
-1. Inicie um PostgreSQL 17. O arquivo `compose.yaml` oferece uma instância local se Docker estiver instalado: `docker compose up -d`.
-2. Copie `.env.example` para `.env.local` e defina `DATABASE_URL`, `BETTER_AUTH_SECRET` (valor aleatório com pelo menos 32 caracteres) e `BETTER_AUTH_URL`.
-3. Execute `corepack pnpm db:migrate` com `DATABASE_URL` exportada no terminal. O Drizzle Kit lê essa variável diretamente; o Next.js lê `.env.local` automaticamente.
-4. Inicie `corepack pnpm dev`, crie uma conta na página de ativos e cadastre um ativo.
-5. Em terminais separados, exporte as variáveis necessárias de `.env.local` (`DATABASE_URL` e, conforme o caso, `OPENAI_API_KEY`, `AI_MODEL` ou `CONNECTOR_ALLOWED_HOSTS`). Execute `corepack pnpm worker` para gerar relatórios e `corepack pnpm connector:worker` para importar inventário dos conectores.
+## Permissões e dados
 
-Os dados são isolados por usuário. O cadastro por email e senha está aberto nesta versão; restrinja cadastro e configure gestão de organizações antes de uso multiusuário empresarial.
+OWNER gerencia a organização e todos os recursos. ADMIN gerencia membros comuns, ativos, avaliações, achados, relatórios e conectores. ANALYST gerencia ativos, registra avaliações e achados e gera relatórios. VIEWER tem somente leitura. A API revalida a sessão e a associação à organização ativa em cada operação. O último OWNER não pode ser removido. Convites expiram em sete dias, são de uso único e são entregues por link; nenhum email é enviado.
 
-## Conectores
+As migrations `0001` e `0002` preservam registros anteriores: cada proprietário antigo recebe uma organização privada e associação OWNER. Consulte [a arquitetura](docs/ARCHITECTURE.md) antes de aplicar em um banco existente e faça um backup. O PostgreSQL portátil de desenvolvimento, seus dados e `.env.local` ficam ignorados pelo Git.
 
-O processo de conectores não roda dentro da aplicação web. Ele lê apenas URLs HTTPS configuradas e exige hostname exato em `CONNECTOR_ALLOWED_HOSTS`. Rejeita IPs privados, fixa o IPv4 resolvido na conexão, limita resposta a 1 MB e espera JSON no formato:
+## Operações externas
 
-```json
-{"assets":[{"name":"api.example.com","type":"API","environment":"Production","criticality":"High"}]}
-```
-
-Crie o conector, ative-o e clique em **Sync**. A importação é de leitura; os ativos locais recebem status `Monitored`. Não há credenciais de provedores nesta versão.
-
-## Relatórios e IA
-
-Crie um relatório e clique em **Generate**. O worker usa os achados registrados. Se `OPENAI_API_KEY` estiver definida, executa análise, validação e redação via Vercel AI SDK; sem chave, gera um relatório determinístico. Texto de achados é tratado como entrada não confiável. Nenhum scanner ou ação remota é executado.
+Cadastrar um ativo não faz descoberta, varredura ou requisições ao alvo. A API não agenda sincronizações de conectores. O worker de conectores só pode executar com `CONNECTOR_EXECUTION_APPROVED=true`, além da configuração existente de hosts permitidos; mantenha-o desligado até validar a política e obter autorização explícita. Chamadas a provedores de IA também permanecem desligadas no fluxo operacional.
 
 ## Verificações
 
 ```powershell
 corepack pnpm lint
 corepack pnpm typecheck
+corepack pnpm test
 corepack pnpm build
+corepack pnpm test:integration # requer servidor local e PostgreSQL de desenvolvimento
 ```
 
-O diretório `drizzle/` contém a migração inicial. Os dados antigos em `src/lib/demo.ts` continuam apenas para a experiência demonstrativa. A imagem de referência visual não estava disponível no anexo original; capturas estão em `screenshots/`.
+O teste integrado cria dados sintéticos em duas organizações e verifica isolamento, VIEWER, relacionamentos, tarefas, dashboard, arquivamento e auditoria. As capturas das interfaces estão em `screenshots/mas2-002-*.png`. Consulte [o roadmap](docs/ROADMAP.md) para o estado da etapa.

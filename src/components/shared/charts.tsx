@@ -12,12 +12,16 @@ import {
   YAxis,
 } from "recharts";
 import { posture, severity } from "@/lib/demo";
-export function SeverityChart() {
+export function SeverityChart({
+  data = severity,
+}: {
+  data?: readonly { key: string; value: number; color: string }[];
+}) {
   return (
     <ResponsiveContainer width="100%" height="100%">
       <PieChart>
         <Pie
-          data={severity}
+          data={[...data]}
           dataKey="value"
           nameKey="key"
           innerRadius={60}
@@ -26,7 +30,7 @@ export function SeverityChart() {
           paddingAngle={3}
           isAnimationActive={false}
         >
-          {severity.map((entry) => (
+          {data.map((entry) => (
             <Cell key={entry.key} fill={entry.color} />
           ))}
         </Pie>

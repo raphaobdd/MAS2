@@ -22,7 +22,9 @@ export default async function RootLayout({
       <body className={GeistSans.className}>
         <NextIntlClientProvider locale={locale} messages={messages}>
           <ThemeProvider attribute="class" defaultTheme="dark" enableSystem>
-            <AppShell>{children}</AppShell>
+            <AppShell operational={!!process.env.DATABASE_URL}>
+              {children}
+            </AppShell>
           </ThemeProvider>
         </NextIntlClientProvider>
       </body>

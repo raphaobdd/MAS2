@@ -3,14 +3,18 @@ import { generateText } from "ai";
 
 type Finding = { title: string; severity: string; status: string };
 
-export async function generateReportContent(name: string, findings: Finding[]) {
+export async function generateReportContent(
+  name: string,
+  findings: Finding[],
+  useAi = false,
+) {
   const source = findings
     .map(
       (item, index) =>
         `${index + 1}. ${item.severity}: ${item.title} (${item.status})`,
     )
     .join("\n");
-  if (!process.env.OPENAI_API_KEY) {
+  if (!useAi || !process.env.OPENAI_API_KEY) {
     return {
       content: `# ${name}\n\n${findings.length} recorded findings.\n\n${source || "No findings recorded."}`,
       stages: "deterministic",

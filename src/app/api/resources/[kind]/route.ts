@@ -1,40 +1,36 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import * as tables from "@/db/schema";
-import { badRequest, owner, unauthorized, unavailable } from "@/lib/api";
+import { activeContext, authorize, badRequest } from "@/lib/api";
+import type { Permission } from "@/lib/permissions";
 
-const asset = z.object({
-  name: z.string().trim().min(1).max(200),
-  type: z.enum(["API", "Web", "Network", "Code"]),
-  environment: z.enum(["Production", "Staging", "Development", "Internal"]),
-  criticality: z.enum(["Critical", "High", "Medium", "Low"]),
-});
-const assessment = z.object({
-  name: z.string().trim().min(1).max(200),
-  assetId: z.uuid(),
-});
-const finding = z.object({
-  title: z.string().trim().min(1).max(300),
-  assetId: z.uuid(),
-  assessmentId: z.uuid().optional(),
-  severity: z.enum(["Critical", "High", "Medium", "Low"]),
-  evidence: z.string().max(10000).optional(),
-});
-const report = z.object({
-  name: z.string().trim().min(1).max(200),
-  type: z.enum(["Executive", "Technical"]).default("Executive"),
-});
-const connector = z.object({
-  name: z.string().trim().min(1).max(100),
-  baseUrl: z.url().max(2048),
-});
+const schemas = {
+  assessments: z.object({
+    name: z.string().trim().min(1).max(200),
+    assetId: z.uuid(),
+  }),
+  findings: z.object({
+    title: z.string().trim().min(1).max(300),
+    assetId: z.uuid(),
+    assessmentId: z.uuid().optional(),
+    severity: z.enum(["Critical", "High", "Medium", "Low"]),
+    evidence: z.string().max(10000).optional(),
+  }),
+  reports: z.object({
+    name: z.string().trim().min(1).max(200),
+    type: z.enum(["Executive", "Technical"]).default("Executive"),
+  }),
+  connectors: z.object({
+    name: z.string().trim().min(1).max(100),
+    baseUrl: z.url().max(2048),
+  }),
+};
 type Params = { params: Promise<{ kind: string }> };
 
 export async function GET(request: Request, { params }: Params) {
-  if (!process.env.DATABASE_URL) return unavailable();
-  const userId = await owner(request);
-  if (!userId) return unauthorized();
+  const context = await activeContext(request);
+  if (context instanceof Response) return context;
   const { kind } = await params;
   const database = db();
   switch (kind) {
@@ -43,48 +39,59 @@ export async function GET(request: Request, { params }: Params) {
         await database
           .select()
           .from(tables.assets)
-          .where(eq(tables.assets.ownerId, userId))
-          .orderBy(desc(tables.assets.createdAt)),
+          .where(
+            and(
+              eq(tables.assets.organizationId, context.organizationId),
+              isNull(tables.assets.archivedAt),
+            ),
+          )
+          .orderBy(desc(tables.assets.createdAt))
+          .limit(500),
       );
     case "assessments":
       return Response.json(
         await database
           .select()
           .from(tables.assessments)
-          .where(eq(tables.assessments.ownerId, userId))
-          .orderBy(desc(tables.assessments.createdAt)),
+          .where(eq(tables.assessments.organizationId, context.organizationId))
+          .orderBy(desc(tables.assessments.createdAt))
+          .limit(500),
       );
     case "findings":
       return Response.json(
         await database
           .select()
           .from(tables.findings)
-          .where(eq(tables.findings.ownerId, userId))
-          .orderBy(desc(tables.findings.createdAt)),
+          .where(eq(tables.findings.organizationId, context.organizationId))
+          .orderBy(desc(tables.findings.createdAt))
+          .limit(500),
       );
     case "reports":
       return Response.json(
         await database
           .select()
           .from(tables.reports)
-          .where(eq(tables.reports.ownerId, userId))
-          .orderBy(desc(tables.reports.createdAt)),
+          .where(eq(tables.reports.organizationId, context.organizationId))
+          .orderBy(desc(tables.reports.createdAt))
+          .limit(500),
       );
     case "connectors":
       return Response.json(
         await database
           .select()
           .from(tables.connectors)
-          .where(eq(tables.connectors.ownerId, userId))
-          .orderBy(desc(tables.connectors.createdAt)),
+          .where(eq(tables.connectors.organizationId, context.organizationId))
+          .orderBy(desc(tables.connectors.createdAt))
+          .limit(500),
       );
     case "jobs":
       return Response.json(
         await database
           .select()
           .from(tables.jobs)
-          .where(eq(tables.jobs.ownerId, userId))
-          .orderBy(desc(tables.jobs.createdAt)),
+          .where(eq(tables.jobs.organizationId, context.organizationId))
+          .orderBy(desc(tables.jobs.createdAt))
+          .limit(500),
       );
     default:
       return badRequest("Unknown resource");
@@ -92,10 +99,18 @@ export async function GET(request: Request, { params }: Params) {
 }
 
 export async function POST(request: Request, { params }: Params) {
-  if (!process.env.DATABASE_URL) return unavailable();
-  const userId = await owner(request);
-  if (!userId) return unauthorized();
   const { kind } = await params;
+  if (kind === "assets")
+    return Response.json({ error: "Use /api/assets" }, { status: 410 });
+  const permission: Record<string, Permission> = {
+    assessments: "assessments.create",
+    findings: "findings.write",
+    reports: "reports.write",
+    connectors: "connectors.write",
+  };
+  if (!permission[kind]) return badRequest("Unknown resource");
+  const context = await authorize(request, permission[kind]);
+  if (context instanceof Response) return context;
   let body: unknown;
   try {
     body = await request.json();
@@ -103,17 +118,8 @@ export async function POST(request: Request, { params }: Params) {
     return badRequest("Invalid JSON");
   }
   const database = db();
-  if (kind === "assets") {
-    const parsed = asset.safeParse(body);
-    if (!parsed.success) return badRequest(parsed.error.message);
-    const [row] = await database
-      .insert(tables.assets)
-      .values({ ...parsed.data, ownerId: userId })
-      .returning();
-    return Response.json(row, { status: 201 });
-  }
   if (kind === "assessments") {
-    const parsed = assessment.safeParse(body);
+    const parsed = schemas.assessments.safeParse(body);
     if (!parsed.success) return badRequest(parsed.error.message);
     const [target] = await database
       .select({ id: tables.assets.id })
@@ -121,18 +127,33 @@ export async function POST(request: Request, { params }: Params) {
       .where(
         and(
           eq(tables.assets.id, parsed.data.assetId),
-          eq(tables.assets.ownerId, userId),
+          eq(tables.assets.organizationId, context.organizationId),
+          isNull(tables.assets.archivedAt),
         ),
       );
-    if (!target) return badRequest("Asset not found");
-    const [row] = await database
-      .insert(tables.assessments)
-      .values({ ...parsed.data, ownerId: userId })
-      .returning();
+    if (!target) return badRequest("Asset not found in organization");
+    const row = await database.transaction(async (tx) => {
+      const [created] = await tx
+        .insert(tables.assessments)
+        .values({
+          ...parsed.data,
+          organizationId: context.organizationId,
+          ownerId: context.userId,
+        })
+        .returning();
+      await tx.insert(tables.auditEvents).values({
+        organizationId: context.organizationId,
+        userId: context.userId,
+        action: "assessment.create",
+        resource: "assessment",
+        resourceId: created.id,
+      });
+      return created;
+    });
     return Response.json(row, { status: 201 });
   }
   if (kind === "findings") {
-    const parsed = finding.safeParse(body);
+    const parsed = schemas.findings.safeParse(body);
     if (!parsed.success) return badRequest(parsed.error.message);
     const [target] = await database
       .select({ id: tables.assets.id })
@@ -140,49 +161,89 @@ export async function POST(request: Request, { params }: Params) {
       .where(
         and(
           eq(tables.assets.id, parsed.data.assetId),
-          eq(tables.assets.ownerId, userId),
+          eq(tables.assets.organizationId, context.organizationId),
         ),
       );
-    if (!target) return badRequest("Asset not found");
+    if (!target) return badRequest("Asset not found in organization");
     if (parsed.data.assessmentId) {
-      const [assessmentRow] = await database
+      const [assessment] = await database
         .select({ id: tables.assessments.id })
         .from(tables.assessments)
         .where(
           and(
             eq(tables.assessments.id, parsed.data.assessmentId),
             eq(tables.assessments.assetId, parsed.data.assetId),
-            eq(tables.assessments.ownerId, userId),
+            eq(tables.assessments.organizationId, context.organizationId),
           ),
         );
-      if (!assessmentRow) return badRequest("Assessment not found for asset");
+      if (!assessment)
+        return badRequest("Assessment not found for asset in organization");
     }
-    const [row] = await database
-      .insert(tables.findings)
-      .values({ ...parsed.data, ownerId: userId })
-      .returning();
+    const row = await database.transaction(async (tx) => {
+      const [created] = await tx
+        .insert(tables.findings)
+        .values({
+          ...parsed.data,
+          organizationId: context.organizationId,
+          ownerId: context.userId,
+        })
+        .returning();
+      await tx.insert(tables.auditEvents).values({
+        organizationId: context.organizationId,
+        userId: context.userId,
+        action: "finding.create",
+        resource: "finding",
+        resourceId: created.id,
+      });
+      return created;
+    });
     return Response.json(row, { status: 201 });
   }
   if (kind === "reports") {
-    const parsed = report.safeParse(body);
+    const parsed = schemas.reports.safeParse(body);
     if (!parsed.success) return badRequest(parsed.error.message);
-    const [row] = await database
-      .insert(tables.reports)
-      .values({ ...parsed.data, ownerId: userId })
-      .returning();
+    const row = await database.transaction(async (tx) => {
+      const [created] = await tx
+        .insert(tables.reports)
+        .values({
+          ...parsed.data,
+          organizationId: context.organizationId,
+          ownerId: context.userId,
+        })
+        .returning();
+      await tx.insert(tables.auditEvents).values({
+        organizationId: context.organizationId,
+        userId: context.userId,
+        action: "report.create",
+        resource: "report",
+        resourceId: created.id,
+      });
+      return created;
+    });
     return Response.json(row, { status: 201 });
   }
-  if (kind === "connectors") {
-    const parsed = connector.safeParse(body);
-    if (!parsed.success) return badRequest(parsed.error.message);
-    const url = new URL(parsed.data.baseUrl);
-    if (url.protocol !== "https:" || url.username || url.password || url.hash)
-      return badRequest("HTTPS URL without credentials required");
-    const [row] = await database
+  const parsed = schemas.connectors.safeParse(body);
+  if (!parsed.success) return badRequest(parsed.error.message);
+  const url = new URL(parsed.data.baseUrl);
+  if (url.protocol !== "https:" || url.username || url.password || url.hash)
+    return badRequest("HTTPS URL without credentials required");
+  const row = await database.transaction(async (tx) => {
+    const [created] = await tx
       .insert(tables.connectors)
-      .values({ ...parsed.data, ownerId: userId })
+      .values({
+        ...parsed.data,
+        organizationId: context.organizationId,
+        ownerId: context.userId,
+      })
       .returning();
-    return Response.json(row, { status: 201 });
-  }
-  return badRequest("Unknown resource");
+    await tx.insert(tables.auditEvents).values({
+      organizationId: context.organizationId,
+      userId: context.userId,
+      action: "connector.create",
+      resource: "connector",
+      resourceId: created.id,
+    });
+    return created;
+  });
+  return Response.json(row, { status: 201 });
 }

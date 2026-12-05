@@ -1,8 +1,15 @@
-# Roadmap
+﻿# Roadmap
 
-1. **Fluxos com Route Handlers:** API autenticada para ativos, avaliações, achados, relatórios e conectores; criação, consulta e alteração de status. Concluído no código.
-2. **PostgreSQL, Drizzle ORM e Better Auth:** esquema, migração, sessões e isolamento por usuário. Concluído no código; migração e fluxo de autenticação exigem validação em PostgreSQL local ou remoto.
-3. **Vercel AI SDK, worker Node.js e orquestrador próprio:** fila de tarefas em PostgreSQL, worker de relatórios e três fases de IA (análise, validação e redação), com geração determinística sem chave. Concluído no código; geração com provedor exige chave e validação em execução.
-4. **Connector isolado:** processo separado para importar inventário JSON por HTTPS com allowlist, resolução DNS fixa e limites de resposta. Concluído no código; integração com um provedor real depende do contrato e credenciais do provedor.
+## MAS2-001 — Base visual e técnica
 
-Antes de produção: organizações e papéis, política de cadastro, trilha de auditoria, observabilidade centralizada, gestão de segredos e testes de integração com PostgreSQL e provedor de IA.
+Concluída no commit `67ccbb0`: interface, Next.js, PostgreSQL/Drizzle, Better Auth, workers de relatórios e conectores e modo DEMO.
+
+## MAS2-002 — Enterprise Core & Asset Management
+
+Implementada nesta etapa: organizações e convites por link, OWNER/ADMIN/ANALYST/VIEWER, isolamento por organização, migração incremental de dados anteriores, gestão de ativos, dashboard com dados reais e auditoria. A homologação local usa PostgreSQL 17 portátil e dados sintéticos. Os fluxos externos de IA e conectores continuam desativados.
+
+Pendências para implantação real: política de cadastro, serviço de email opcional, gestão de segredos e backup, observabilidade e validação das políticas de integrações externas. Nenhuma dessas pendências impede o uso funcional no ambiente local autorizado.
+
+## MAS2-003
+
+Não iniciada. O motor multiagente depende de desenho e autorização próprios.

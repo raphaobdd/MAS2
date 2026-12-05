@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
 import { useEffect, useState } from "react";
+import { OrganizationSwitcher } from "@/components/layout/organization-switcher";
 import { Logo } from "@/components/shared/logo";
 
 const routes = [
@@ -69,7 +70,13 @@ function Sidebar({
   );
 }
 
-export function AppShell({ children }: { children: React.ReactNode }) {
+export function AppShell({
+  children,
+  operational,
+}: {
+  children: React.ReactNode;
+  operational: boolean;
+}) {
   const [collapsed, setCollapsed] = useState(false);
   const [mobile, setMobile] = useState(false);
   const [command, setCommand] = useState(false);
@@ -98,11 +105,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
   }, []);
-  const current = routes.find((r) => r.href === pathname)?.key ?? "overview";
+  const current =
+    pathname === "/organizations"
+      ? "settings"
+      : (routes.find((r) => r.href === pathname)?.key ?? "overview");
   const changeLocale = (value: string) => {
     document.cookie = `mas-locale=${value};path=/;max-age=31536000;samesite=lax`;
     router.refresh();
   };
+  if (
+    ["/login", "/register", "/logout", "/onboarding", "/invite"].includes(
+      pathname,
+    )
+  )
+    return <div className="auth-shell">{children}</div>;
   return (
     <div className="app">
       <Sidebar collapsed={collapsed} setCollapsed={setCollapsed} />
@@ -142,15 +158,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </button>
           </div>
           <div className="top-actions">
-            <button
-              type="button"
-              className="org-button"
-              title={t("common.organization")}
-            >
-              <Icons.Buildings size={17} />
-              <span>{t("common.organization")}</span>
-              <Icons.CaretDown size={12} />
-            </button>
+            {operational ? (
+              <OrganizationSwitcher />
+            ) : (
+              <button
+                type="button"
+                className="org-button"
+                title={t("common.organization")}
+              >
+                <Icons.Buildings size={17} />
+                <span>{t("common.organization")}</span>
+              </button>
+            )}
             <span className="divider" />
             <button
               type="button"
@@ -190,18 +209,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               )}
             </button>
             <span className="divider" />
-            <button
-              type="button"
+            <Link
+              href={operational ? "/logout" : "/settings"}
               className="user-button"
-              title={t("common.user")}
+              title={operational ? "Logout" : t("common.user")}
             >
               <span className="avatar">AM</span>
-              <span>{t("common.user")}</span>
-              <Icons.CaretDown size={12} />
-            </button>
+              <span>{operational ? "Logout" : t("common.user")}</span>
+            </Link>
           </div>
         </header>
-        <div className="demo-banner">◆ &nbsp; {t("common.demo")} &nbsp; ◆</div>
+        {!operational && (
+          <div className="demo-banner">
+            ◆ &nbsp; {t("common.demo")} &nbsp; ◆
+          </div>
+        )}
         <main className="content">{children}</main>
       </div>
       {command && (

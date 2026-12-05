@@ -1,27 +1,16 @@
 "use client";
 
+import Link from "next/link";
 import { useLocale } from "next-intl";
 import { useEffect, useState } from "react";
-import { authClient } from "@/lib/auth-client";
+import { Button } from "@/components/ui/button";
 
-type Kind = "assets" | "assessments" | "findings" | "reports" | "connectors";
+type Kind = "assessments" | "findings" | "reports" | "connectors";
 type Row = Record<string, unknown> & { id: string };
-type Field = {
-  name: string;
-  type?: string;
-  options?: string[];
-  required?: boolean;
-};
-const fields: Record<Kind, Field[]> = {
-  assets: [
-    { name: "name", required: true },
-    { name: "type", options: ["API", "Web", "Network", "Code"] },
-    {
-      name: "environment",
-      options: ["Production", "Staging", "Development", "Internal"],
-    },
-    { name: "criticality", options: ["Critical", "High", "Medium", "Low"] },
-  ],
+const fieldMap: Record<
+  Kind,
+  { name: string; options?: string[]; required?: boolean; type?: string }[]
+> = {
   assessments: [
     { name: "name", required: true },
     { name: "assetId", required: true },
@@ -38,383 +27,342 @@ const fields: Record<Kind, Field[]> = {
   ],
   connectors: [
     { name: "name", required: true },
-    { name: "baseUrl", type: "url", required: true },
+    { name: "baseUrl", required: true, type: "url" },
   ],
 };
 const columns: Record<Kind, string[]> = {
-  assets: ["name", "type", "environment", "criticality", "status"],
   assessments: ["name", "assetId", "status", "progress"],
   findings: ["title", "assetId", "severity", "status"],
   reports: ["name", "type", "status", "content"],
   connectors: ["name", "baseUrl", "status"],
 };
+const labels = {
+  en: {
+    assessments: "Assessments",
+    findings: "Findings",
+    reports: "Reports",
+    connectors: "Connectors",
+    name: "Name",
+    assetId: "Asset",
+    title: "Finding",
+    severity: "Severity",
+    evidence: "Evidence",
+    type: "Type",
+    baseUrl: "HTTPS URL",
+    status: "Status",
+    progress: "Progress",
+    content: "Content",
+  },
+  pt: {
+    assessments: "Avaliações",
+    findings: "Achados",
+    reports: "Relatórios",
+    connectors: "Conectores",
+    name: "Nome",
+    assetId: "Ativo",
+    title: "Achado",
+    severity: "Severidade",
+    evidence: "Evidência",
+    type: "Tipo",
+    baseUrl: "URL HTTPS",
+    status: "Status",
+    progress: "Progresso",
+    content: "Conteúdo",
+  },
+};
 
 export function OperationalPage({ kind }: { kind: Kind }) {
   const pt = useLocale() === "pt-BR";
-  const { data: session, isPending, refetch } = authClient.useSession();
+  const t = pt ? labels.pt : labels.en;
   const [rows, setRows] = useState<Row[]>([]);
-  const [assetRows, setAssetRows] = useState<Row[]>([]);
+  const [assets, setAssets] = useState<Row[]>([]);
+  const [role, setRole] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [register, setRegister] = useState(false);
-
+  const [loading, setLoading] = useState(true);
+  const [refresh, setRefresh] = useState(0);
+  const canCreate =
+    role === "OWNER" ||
+    (role === "ADMIN" && kind !== "findings") ||
+    (role === "ANALYST" && kind !== "connectors");
+  const canUpdate =
+    role === "OWNER" ||
+    (role === "ADMIN" && kind === "assessments") ||
+    (role === "ANALYST" && kind === "findings");
   useEffect(() => {
-    if (!session) return;
     let active = true;
+    setLoading(true);
     Promise.all([
-      fetch(`/api/resources/${kind}`).then((r) => r.json()),
-      kind === "assets"
-        ? Promise.resolve([])
-        : fetch("/api/resources/assets").then((r) => r.json()),
+      fetch(`/api/resources/${kind}?refresh=${refresh}`).then((response) =>
+        response.json(),
+      ),
+      fetch("/api/resources/assets").then((response) => response.json()),
+      fetch("/api/organization").then((response) => response.json()),
     ])
-      .then(([items, assetItems]) => {
+      .then(([items, targets, org]) => {
         if (!active) return;
-        if (Array.isArray(items)) setRows(items);
-        else setError(items.error ?? "Request failed");
-        if (Array.isArray(assetItems)) setAssetRows(assetItems);
+        if (!Array.isArray(items))
+          throw new Error(items.error ?? "Request failed");
+        setRows(items);
+        setAssets(Array.isArray(targets) ? targets : []);
+        setRole(org.role ?? "");
       })
       .catch((cause) => {
         if (active) setError(String(cause));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
       });
     return () => {
       active = false;
     };
-  }, [kind, session]);
-
-  async function authenticate(form: FormData) {
-    setError("");
-    setBusy(true);
-    const email = String(form.get("email"));
-    const password = String(form.get("password"));
-    const result = register
-      ? await authClient.signUp.email({
-          name: String(form.get("name")),
-          email,
-          password,
-        })
-      : await authClient.signIn.email({ email, password });
-    if (result.error) setError(result.error.message ?? "Authentication failed");
-    else await refetch();
-    setBusy(false);
-  }
+  }, [kind, refresh]);
 
   async function create(form: FormData) {
-    setError("");
     setBusy(true);
-    const body = Object.fromEntries(form.entries());
-    const response = await fetch(`/api/resources/${kind}`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    const result = await response.json();
-    if (response.ok) {
-      setRows((current) => [result, ...current]);
-      if (kind === "assets") setAssetRows((current) => [result, ...current]);
-    } else setError(result.error ?? "Request failed");
-    setBusy(false);
-  }
-
-  async function generateReport(id: string) {
     setError("");
-    setBusy(true);
-    const response = await fetch("/api/jobs", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ kind: "report", reportId: id }),
-    });
-    const result = await response.json();
-    if (response.ok)
-      setError(
-        pt
-          ? "Relatório na fila. Atualize após o worker processar."
-          : "Report queued. Refresh after the worker processes it.",
-      );
-    else setError(result.error ?? "Request failed");
-    setBusy(false);
+    try {
+      const response = await fetch(`/api/resources/${kind}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(Object.fromEntries(form.entries())),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? "Request failed");
+      setRefresh((value) => value + 1);
+    } catch (cause) {
+      setError(String(cause));
+    } finally {
+      setBusy(false);
+    }
   }
-
   async function changeStatus(row: Row, status: string) {
-    setError("");
     setBusy(true);
-    const response = await fetch(`/api/resources/${kind}/${row.id}`, {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ status }),
-    });
-    const result = await response.json();
-    if (response.ok)
+    setError("");
+    try {
+      const response = await fetch(`/api/resources/${kind}/${row.id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ status }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? "Request failed");
       setRows((current) =>
         current.map((item) => (item.id === row.id ? result : item)),
       );
-    else setError(result.error ?? "Request failed");
-    setBusy(false);
+    } catch (cause) {
+      setError(String(cause));
+    } finally {
+      setBusy(false);
+    }
   }
-
-  async function syncConnector(id: string) {
-    setError("");
+  async function generateReport(id: string) {
     setBusy(true);
-    const response = await fetch("/api/jobs", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ kind: "connector", connectorId: id }),
-    });
-    const result = await response.json();
-    setError(
-      response.ok
-        ? pt
-          ? "Sincronização na fila."
-          : "Sync queued."
-        : (result.error ?? "Request failed"),
-    );
-    setBusy(false);
+    setError("");
+    try {
+      const response = await fetch("/api/jobs", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ kind: "report", reportId: id }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? "Request failed");
+      setError(
+        pt
+          ? "Relatório na fila. O worker gera apenas um resumo determinístico nesta etapa."
+          : "Report queued. The worker generates a deterministic summary in this stage.",
+      );
+    } catch (cause) {
+      setError(String(cause));
+    } finally {
+      setBusy(false);
+    }
   }
-
-  if (isPending)
-    return (
-      <div className="panel setting-panel">
-        {pt ? "Carregando sessão…" : "Loading session…"}
-      </div>
-    );
-  if (!session)
-    return (
-      <div className="panel setting-panel" style={{ maxWidth: 520 }}>
-        <h1>
-          {register
-            ? pt
-              ? "Criar conta"
-              : "Create account"
-            : pt
-              ? "Entrar"
-              : "Sign in"}
-        </h1>
-        <p>
-          {pt
-            ? "Entre para acessar seus dados operacionais."
-            : "Sign in to access your operational data."}
-        </p>
-        <form action={authenticate} className="operational-form">
-          {register && (
-            <label>
-              {pt ? "Nome" : "Name"}
-              <input name="name" required maxLength={100} />
-            </label>
-          )}
-          <label>
-            Email
-            <input name="email" type="email" required />
-          </label>
-          <label>
-            {pt ? "Senha" : "Password"}
-            <input name="password" type="password" minLength={8} required />
-          </label>
-          <button className="primary-btn" disabled={busy} type="submit">
-            {register
-              ? pt
-                ? "Cadastrar"
-                : "Register"
-              : pt
-                ? "Entrar"
-                : "Sign in"}
-          </button>
-        </form>
-        <button
-          className="small-link"
-          type="button"
-          onClick={() => setRegister(!register)}
-        >
-          {register
-            ? pt
-              ? "Já tenho conta"
-              : "I have an account"
-            : pt
-              ? "Criar conta"
-              : "Create account"}
-        </button>
-        {error && <p role="alert">{error}</p>}
-      </div>
-    );
-
   return (
     <>
       <div className="page-heading">
         <div>
           <span className="eyebrow">LIVE DATA</span>
-          <h1>{kind[0].toUpperCase() + kind.slice(1)}</h1>
-          <p>{session.user.email}</p>
-        </div>
-        <button
-          className="small-link"
-          type="button"
-          onClick={() => authClient.signOut().then(() => refetch())}
-        >
-          {pt ? "Sair" : "Sign out"}
-        </button>
-      </div>
-      <div className="panel setting-panel" style={{ marginBottom: 18 }}>
-        <h2>{pt ? "Adicionar" : "Add"}</h2>
-        <form action={create} className="operational-form operational-form-row">
-          {fields[kind].map((field) => (
-            <label key={field.name} htmlFor={`field-${field.name}`}>
-              {field.name}
-              {field.name === "assetId" ? (
-                <select id={`field-${field.name}`} name="assetId" required>
-                  {assetRows.map((asset) => (
-                    <option key={asset.id} value={asset.id}>
-                      {String(asset.name)}
-                    </option>
-                  ))}
-                </select>
-              ) : field.options ? (
-                <select id={`field-${field.name}`} name={field.name}>
-                  {field.options.map((option) => (
-                    <option key={option}>{option}</option>
-                  ))}
-                </select>
-              ) : (
-                <input
-                  id={`field-${field.name}`}
-                  name={field.name}
-                  type={field.type ?? "text"}
-                  required={field.required}
-                  maxLength={field.name === "evidence" ? 10000 : 2048}
-                />
-              )}
-            </label>
-          ))}
-          <button
-            className="primary-btn"
-            type="submit"
-            disabled={
-              busy ||
-              ((kind === "assessments" || kind === "findings") &&
-                assetRows.length === 0)
-            }
-          >
-            {pt ? "Salvar" : "Save"}
-          </button>
-        </form>
-        {kind === "connectors" && (
+          <h1>{t[kind]}</h1>
           <p>
-            {pt
-              ? "Configurações ficam desativadas até aprovação e execução no processo isolado."
-              : "Configurations remain disabled until approved and run in the isolated process."}
+            {kind === "assessments"
+              ? pt
+                ? "Registros de avaliações planejadas; nenhuma varredura é executada."
+                : "Planned assessment records; no scans are executed."
+              : kind === "findings"
+                ? pt
+                  ? "Achados registrados manualmente, sem verificação automática."
+                  : "Manually recorded findings, without automatic verification."
+                : kind === "connectors"
+                  ? pt
+                    ? "Configurações armazenadas. Operações externas desativadas."
+                    : "Stored configurations. External operations are disabled."
+                  : pt
+                    ? "Relatórios dos registros da organização."
+                    : "Reports from organization records."}
           </p>
-        )}
-        {error && <output>{error}</output>}
+        </div>
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={() => setRefresh((value) => value + 1)}
+        >
+          {pt ? "Atualizar" : "Refresh"}
+        </Button>
       </div>
+      {canCreate && (
+        <div className="panel setting-panel" style={{ marginBottom: 18 }}>
+          <h2>{pt ? "Adicionar registro" : "Add record"}</h2>
+          <form
+            action={create}
+            className="operational-form operational-form-row"
+          >
+            {fieldMap[kind].map((field) => (
+              <label htmlFor={`field-${field.name}`} key={field.name}>
+                {t[field.name as keyof typeof t]}
+                {field.name === "assetId" ? (
+                  <select id={`field-${field.name}`} name="assetId" required>
+                    {assets.map((asset) => (
+                      <option key={asset.id} value={asset.id}>
+                        {String(asset.name)}
+                      </option>
+                    ))}
+                  </select>
+                ) : field.options ? (
+                  <select id={`field-${field.name}`} name={field.name}>
+                    {field.options.map((option) => (
+                      <option key={option}>{option}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    id={`field-${field.name}`}
+                    name={field.name}
+                    type={field.type ?? "text"}
+                    required={field.required}
+                    maxLength={field.name === "evidence" ? 10000 : 2048}
+                  />
+                )}
+              </label>
+            ))}
+            <Button
+              type="submit"
+              disabled={
+                busy ||
+                ((kind === "assessments" || kind === "findings") &&
+                  assets.length === 0)
+              }
+            >
+              {pt ? "Salvar" : "Save"}
+            </Button>
+          </form>
+          {kind === "connectors" && (
+            <p>
+              {pt
+                ? "Nenhuma sincronização ou chamada externa será executada."
+                : "No sync or external request will run."}
+            </p>
+          )}
+        </div>
+      )}
+      {error && <output className="form-error">{error}</output>}
       <div className="panel">
         <div className="panel-head">
           <h2>{pt ? "Registros" : "Records"}</h2>
           <span className="badge">{rows.length}</span>
         </div>
-        <div className="table-wrap">
-          <table className="data-table">
-            <thead>
-              <tr>
-                {columns[kind].map((column) => (
-                  <th key={column}>{column}</th>
-                ))}
-                <th>{pt ? "Ação" : "Action"}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={row.id}>
+        {loading ? (
+          <div className="empty-state">{pt ? "Carregando…" : "Loading…"}</div>
+        ) : (
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
                   {columns[kind].map((column) => (
-                    <td key={column}>
-                      {column === "content" && row.content ? (
-                        <details>
-                          <summary>{pt ? "Abrir" : "View"}</summary>
-                          <pre
-                            style={{ whiteSpace: "pre-wrap", maxWidth: 520 }}
-                          >
-                            {String(row.content)}
-                          </pre>
-                        </details>
-                      ) : column === "assetId" ? (
-                        String(
-                          assetRows.find((asset) => asset.id === row[column])
-                            ?.name ?? row[column],
-                        )
-                      ) : (
-                        String(row[column] ?? "—").slice(0, 300)
-                      )}
-                    </td>
+                    <th key={column}>{t[column as keyof typeof t]}</th>
                   ))}
-                  <td>
-                    {kind === "reports" ? (
-                      <button
-                        className="small-link"
-                        type="button"
-                        disabled={busy}
-                        onClick={() => generateReport(row.id)}
-                      >
-                        {pt ? "Gerar" : "Generate"}
-                      </button>
-                    ) : kind === "connectors" ? (
-                      <>
-                        <button
-                          className="small-link"
+                  <th>{pt ? "Ação" : "Action"}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row) => (
+                  <tr key={row.id}>
+                    {columns[kind].map((column) => (
+                      <td key={column}>
+                        {column === "content" && row.content ? (
+                          <details>
+                            <summary>{pt ? "Abrir" : "View"}</summary>
+                            <pre
+                              style={{ whiteSpace: "pre-wrap", maxWidth: 520 }}
+                            >
+                              {String(row.content)}
+                            </pre>
+                          </details>
+                        ) : column === "assetId" ? (
+                          String(
+                            assets.find((asset) => asset.id === row[column])
+                              ?.name ?? row[column],
+                          )
+                        ) : (
+                          String(row[column] ?? "—").slice(0, 300)
+                        )}
+                      </td>
+                    ))}
+                    <td>
+                      {kind === "reports" && canCreate ? (
+                        <Button
+                          variant="ghost"
                           type="button"
                           disabled={busy}
-                          onClick={() =>
-                            changeStatus(
-                              row,
-                              row.status === "enabled" ? "disabled" : "enabled",
-                            )
+                          onClick={() => generateReport(row.id)}
+                        >
+                          {pt ? "Gerar" : "Generate"}
+                        </Button>
+                      ) : kind === "connectors" ? (
+                        <span className="badge">
+                          {pt ? "Desativado" : "Disabled"}
+                        </span>
+                      ) : canUpdate ? (
+                        <select
+                          aria-label={pt ? "Alterar status" : "Change status"}
+                          value={String(row.status)}
+                          disabled={busy}
+                          onChange={(event) =>
+                            changeStatus(row, event.target.value)
                           }
                         >
-                          {row.status === "enabled"
-                            ? pt
-                              ? "Desativar"
-                              : "Disable"
-                            : pt
-                              ? "Ativar"
-                              : "Enable"}
-                        </button>
-                        {row.status === "enabled" && (
-                          <button
-                            className="small-link"
-                            type="button"
-                            disabled={busy}
-                            onClick={() => syncConnector(row.id)}
-                          >
-                            {pt ? "Sincronizar" : "Sync"}
-                          </button>
-                        )}
-                      </>
-                    ) : (
-                      <select
-                        aria-label={pt ? "Alterar status" : "Change status"}
-                        value={String(row.status)}
-                        disabled={busy}
-                        onChange={(event) =>
-                          changeStatus(row, event.target.value)
-                        }
-                      >
-                        {(kind === "assets"
-                          ? ["Pending", "Monitored"]
-                          : kind === "assessments"
+                          {(kind === "assessments"
                             ? ["Planned", "In review", "Completed"]
                             : ["Open", "In review", "Resolved"]
-                        ).map((status) => (
-                          <option key={status}>{status}</option>
-                        ))}
-                      </select>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {rows.length === 0 && (
-            <div className="empty-state">
-              {pt ? "Nenhum registro ainda." : "No records yet."}
-            </div>
-          )}
-        </div>
+                          ).map((status) => (
+                            <option key={status}>{status}</option>
+                          ))}
+                        </select>
+                      ) : (
+                        <span>—</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {rows.length === 0 && (
+              <div className="empty-state">
+                {pt ? "Nenhum registro ainda." : "No records yet."}
+              </div>
+            )}
+          </div>
+        )}
       </div>
+      {kind === "assessments" && assets.length === 0 && (
+        <p>
+          <Link className="small-link" href="/assets">
+            {pt
+              ? "Cadastre um ativo antes da avaliação."
+              : "Register an asset before an assessment."}
+          </Link>
+        </p>
+      )}
     </>
   );
 }
