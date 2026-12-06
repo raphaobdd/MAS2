@@ -18,6 +18,8 @@ type Run = {
   status: string;
   createdAt: string;
   planVersion: number;
+  mode: string;
+  scopeUrl: string | null;
 };
 type Detail = {
   run: Run;
@@ -32,6 +34,12 @@ type Detail = {
         justification: string;
       }[];
       limitations: string[];
+      technical?: {
+        scope: string;
+        capabilities: string[];
+        maxRequests: number;
+        expectedResults: string[];
+      };
     };
   }[];
   agentRuns: {
@@ -48,8 +56,31 @@ type Detail = {
   events: { id: string; kind: string; createdAt: string; detail: unknown }[];
   usage: { inputTokens: number; outputTokens: number; durationMs: number }[];
   report: { id: string; content: string } | null;
+  toolRuns: {
+    id: string;
+    toolId: string;
+    status: string;
+    durationMs: number | null;
+    output: unknown;
+    error: string | null;
+  }[];
+  authorization: {
+    validUntil: string;
+    requestsUsed: number;
+    maxRequests: number;
+    revokedAt: string | null;
+  } | null;
 };
-type Asset = { id: string; name: string };
+type Asset = { id: string; name: string; identifier: string; type: string };
+type Tool = {
+  id: string;
+  name: string;
+  version: string;
+  description: string;
+  authorization: string;
+  available: boolean;
+  maxRequests: number;
+};
 const agentOrder = ["orchestrator", "security", "validation", "report"];
 export function EngineConsole({
   view,
@@ -60,6 +91,7 @@ export function EngineConsole({
   const [agents, setAgents] = useState<Agent[]>([]);
   const [runs, setRuns] = useState<Run[]>([]);
   const [assets, setAssets] = useState<Asset[]>([]);
+  const [tools, setTools] = useState<Tool[]>([]);
   const [selected, setSelected] = useState("");
   const [detail, setDetail] = useState<Detail | null>(null);
   const [role, setRole] = useState("");
@@ -69,6 +101,16 @@ export function EngineConsole({
   const [assetId, setAssetId] = useState("");
   const [objective, setObjective] = useState("");
   const [evidence, setEvidence] = useState("");
+  const [mode, setMode] = useState<"evidence_only" | "technical">(
+    "evidence_only",
+  );
+  const [scopeUrl, setScopeUrl] = useState("");
+  const [capabilities, setCapabilities] = useState<string[]>([
+    "web.http_metadata",
+    "web.security_headers",
+    "web.tls_inspection",
+  ]);
+  const [declaredAuthorization, setDeclaredAuthorization] = useState(false);
   const [source, setSource] = useState<"synthetic" | "user_supplied">(
     "synthetic",
   );
@@ -83,8 +125,9 @@ export function EngineConsole({
       fetch("/api/engine/runs").then((r) => r.json()),
       fetch("/api/resources/assets").then((r) => r.json()),
       fetch("/api/organization").then((r) => r.json()),
+      fetch("/api/security/tools").then((r) => r.json()),
     ])
-      .then(([settings, runRows, assetRows, org]) => {
+      .then(([settings, runRows, assetRows, org, toolRows]) => {
         if (!active) return;
         setAgents(settings.agents ?? []);
         setOpenaiConfigured(Boolean(settings.openaiConfigured));
@@ -98,6 +141,7 @@ export function EngineConsole({
             : "",
         );
         setAssets(Array.isArray(assetRows) ? assetRows : []);
+        setTools(Array.isArray(toolRows) ? toolRows : []);
         setRole(org.role ?? "");
       })
       .catch((e) => {
@@ -161,13 +205,19 @@ export function EngineConsole({
       name,
       assetId,
       objective,
-      evidence: [{ source, content: evidence }],
+      mode,
+      scopeUrl: mode === "technical" ? scopeUrl : undefined,
+      requestedCapabilities: mode === "technical" ? capabilities : [],
+      declaredAuthorization: mode === "technical" && declaredAuthorization,
+      requestedMaxRequests: 2,
+      evidence: mode === "technical" ? [] : [{ source, content: evidence }],
     });
     if (value?.run?.id) {
       setSelected(value.run.id);
       setName("");
       setObjective("");
       setEvidence("");
+      setDeclaredAuthorization(false);
     }
   }
   async function configure(agentId: string, provider: string, model: string) {
@@ -195,8 +245,8 @@ export function EngineConsole({
           <h1>{title}</h1>
           <p>
             {pt
-              ? "Análise controlada de evidências fornecidas, sem varredura ou requisições a ativos."
-              : "Controlled analysis of supplied evidence. No scans or requests to assets."}
+              ? "Análise de evidências e execução técnica autorizada com operações limitadas."
+              : "Evidence analysis and authorized technical execution with bounded operations."}
           </p>
         </div>
         <button
@@ -276,7 +326,13 @@ export function EngineConsole({
                     <span>{last?.status ?? (pt ? "Aguardando" : "Idle")}</span>
                   </div>
                   <small>
-                    v{agent.instructionVersion} · {agent.tools.length} tools
+                    v{agent.instructionVersion} ·{" "}
+                    {agent.id === "security"
+                      ? tools
+                          .filter((tool) => tool.available)
+                          .map((tool) => tool.id)
+                          .join(", ")
+                      : `${agent.tools.length} tools`}
                   </small>
                 </div>
               );
@@ -302,10 +358,22 @@ export function EngineConsole({
       ) : null}
       {view === "assessments" && (
         <section className="panel engine-card">
-          <h2>
-            {pt ? "Nova avaliação de evidências" : "New evidence assessment"}
-          </h2>
+          <h2>{pt ? "Nova avaliação" : "New assessment"}</h2>
           <div className="engine-form">
+            <label>
+              {pt ? "Tipo" : "Type"}
+              <select
+                value={mode}
+                onChange={(e) => setMode(e.target.value as typeof mode)}
+              >
+                <option value="evidence_only">
+                  {pt ? "Somente evidências" : "Evidence only"}
+                </option>
+                <option value="technical">
+                  {pt ? "Execução técnica" : "Technical execution"}
+                </option>
+              </select>
+            </label>
             <label>
               {pt ? "Nome" : "Name"}
               <input
@@ -338,33 +406,107 @@ export function EngineConsole({
                 maxLength={1000}
               />
             </label>
-            <label>
-              {pt ? "Origem da evidência" : "Evidence source"}
-              <select
-                value={source}
-                onChange={(e) => setSource(e.target.value as typeof source)}
-              >
-                <option value="synthetic">
-                  {pt ? "Sintética" : "Synthetic"}
-                </option>
-                <option value="user_supplied">
-                  {pt ? "Fornecida pelo usuário" : "User supplied"}
-                </option>
-              </select>
-            </label>
-            <label className="wide">
-              {pt ? "Evidência" : "Evidence"}
-              <textarea
-                value={evidence}
-                onChange={(e) => setEvidence(e.target.value)}
-                maxLength={10000}
-                placeholder={
-                  pt
-                    ? "Cole uma observação sintética ou fornecida explicitamente."
-                    : "Paste synthetic or explicitly supplied evidence."
-                }
-              />
-            </label>
+            {mode === "technical" && (
+              <>
+                <label className="wide">
+                  {pt
+                    ? "Escopo exato (URL do ativo)"
+                    : "Exact scope (asset URL)"}
+                  <input
+                    value={scopeUrl}
+                    onChange={(e) => setScopeUrl(e.target.value)}
+                    placeholder={
+                      assets.find((asset) => asset.id === assetId)
+                        ?.identifier ?? "https://localhost:8443/"
+                    }
+                  />
+                </label>
+                <div className="wide engine-capabilities">
+                  <strong>{pt ? "Capacidades" : "Capabilities"}</strong>
+                  {tools.map((tool) => (
+                    <label
+                      className="engine-check-option"
+                      key={tool.id}
+                      style={{ display: "flex", alignItems: "center", gap: 10 }}
+                    >
+                      <input
+                        type="checkbox"
+                        style={{
+                          width: 16,
+                          height: 16,
+                          padding: 0,
+                          flex: "none",
+                        }}
+                        checked={capabilities.includes(tool.id)}
+                        disabled={
+                          !tool.available || tool.id === "web.http_metadata"
+                        }
+                        onChange={(e) =>
+                          setCapabilities((old) =>
+                            e.target.checked
+                              ? [...old, tool.id]
+                              : old.filter((id) => id !== tool.id),
+                          )
+                        }
+                      />{" "}
+                      {tool.name} ·{" "}
+                      {tool.available
+                        ? pt
+                          ? "disponível"
+                          : "available"
+                        : pt
+                          ? "indisponível"
+                          : "unavailable"}
+                    </label>
+                  ))}
+                </div>
+                <label
+                  className="wide engine-check-option"
+                  style={{ display: "flex", alignItems: "center", gap: 10 }}
+                >
+                  <input
+                    type="checkbox"
+                    style={{ width: 16, height: 16, padding: 0, flex: "none" }}
+                    checked={declaredAuthorization}
+                    onChange={(e) => setDeclaredAuthorization(e.target.checked)}
+                  />{" "}
+                  {pt
+                    ? "Declaro possuir autorização legítima para avaliar este ativo e escopo."
+                    : "I declare legitimate authorization to assess this asset and scope."}
+                </label>
+              </>
+            )}
+            {mode === "evidence_only" && (
+              <>
+                <label>
+                  {pt ? "Origem da evidência" : "Evidence source"}
+                  <select
+                    value={source}
+                    onChange={(e) => setSource(e.target.value as typeof source)}
+                  >
+                    <option value="synthetic">
+                      {pt ? "Sintética" : "Synthetic"}
+                    </option>
+                    <option value="user_supplied">
+                      {pt ? "Fornecida pelo usuário" : "User supplied"}
+                    </option>
+                  </select>
+                </label>
+                <label className="wide">
+                  {pt ? "Evidência" : "Evidence"}
+                  <textarea
+                    value={evidence}
+                    onChange={(e) => setEvidence(e.target.value)}
+                    maxLength={10000}
+                    placeholder={
+                      pt
+                        ? "Cole uma observação sintética ou fornecida explicitamente."
+                        : "Paste synthetic or explicitly supplied evidence."
+                    }
+                  />
+                </label>
+              </>
+            )}
           </div>
           <button
             className="primary-btn"
@@ -375,7 +517,9 @@ export function EngineConsole({
               !name ||
               !assetId ||
               objective.length < 10 ||
-              !evidence
+              (mode === "evidence_only"
+                ? !evidence
+                : !scopeUrl || !declaredAuthorization)
             }
             onClick={create}
           >
@@ -415,6 +559,12 @@ export function EngineConsole({
               <>
                 <p>
                   <strong>{detail.run.status}</strong> · {detail.run.objective}
+                  {detail.run.mode === "technical" && (
+                    <>
+                      {" "}
+                      · {pt ? "técnica" : "technical"} · {detail.run.scopeUrl}
+                    </>
+                  )}
                 </p>
                 <div className="engine-actions">
                   {detail.run.status === "DRAFT" && canCreate && (
@@ -431,6 +581,22 @@ export function EngineConsole({
                       {pt ? "Solicitar plano" : "Request plan"}
                     </button>
                   )}
+                  {detail.run.mode === "technical" &&
+                    detail.authorization &&
+                    !detail.authorization.revokedAt &&
+                    canApprove && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          call(`/api/engine/runs/${selected}/action`, "POST", {
+                            action: "revoke",
+                          })
+                        }
+                      >
+                        {pt ? "Revogar autorização" : "Revoke authorization"}
+                      </button>
+                    )}
                   {detail.run.status === "AWAITING_APPROVAL" && canApprove && (
                     <>
                       <button
@@ -490,6 +656,20 @@ export function EngineConsole({
                     <small>
                       {detail.plans[0].content.limitations.join(" · ")}
                     </small>
+                    {detail.plans[0].content.technical && (
+                      <p>
+                        <strong>
+                          {pt ? "Escopo técnico" : "Technical scope"}
+                        </strong>{" "}
+                        · {detail.plans[0].content.technical.scope}
+                        <br />
+                        {detail.plans[0].content.technical.capabilities.join(
+                          ", ",
+                        )}{" "}
+                        · {detail.plans[0].content.technical.maxRequests}{" "}
+                        {pt ? "requisições máximas" : "maximum requests"}
+                      </p>
+                    )}
                   </div>
                 )}
                 <div className="engine-stats">
@@ -517,6 +697,31 @@ export function EngineConsole({
                     </pre>
                   </details>
                 ))}
+                {detail.toolRuns?.map((item) => (
+                  <details key={item.id}>
+                    <summary>
+                      {item.toolId} · {item.status} · {item.durationMs ?? 0} ms
+                    </summary>
+                    <pre>
+                      {JSON.stringify(item.output ?? item.error, null, 2)}
+                    </pre>
+                  </details>
+                ))}
+                {detail.evidence
+                  .filter(
+                    (item) =>
+                      item.source === "technical" &&
+                      detail.run.mode === "technical",
+                  )
+                  .map((item) => (
+                    <details key={item.id}>
+                      <summary>
+                        {pt ? "Evidência técnica" : "Technical evidence"} ·{" "}
+                        {item.id}
+                      </summary>
+                      <pre>{item.content}</pre>
+                    </details>
+                  ))}
                 {detail.report && (
                   <details open>
                     <summary>

@@ -23,12 +23,13 @@ import {
 } from "../src/lib/engine/definitions";
 import { executeAgent, hashPlan, recordEvent } from "../src/lib/engine/store";
 import { generateReportContent } from "../src/lib/report-orchestrator";
+import { executeTechnical } from "../src/lib/security/execution";
 
 const workerId = randomUUID();
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 async function claim() {
   const rows = await db().execute<{ id: string }>(
-    sql`WITH capacity AS (SELECT count(*) AS n FROM jobs, (SELECT pg_advisory_xact_lock(424242)) AS guard WHERE kind IN ('assessment_plan','assessment_execute') AND status='running' AND lease_until>now()) UPDATE jobs SET status='running', lease_owner=${workerId}, lease_until=now()+interval '30 seconds', heartbeat_at=now(), attempts=attempts+1, updated_at=now() WHERE id=(SELECT id FROM jobs WHERE kind IN ('assessment_plan','assessment_execute') AND (status='queued' OR (status='running' AND lease_until<now())) AND attempts<${limits.maxAttempts} ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1) AND (SELECT n FROM capacity)<${limits.maxConcurrent} RETURNING id`,
+    sql`WITH capacity AS (SELECT count(*) AS n FROM jobs, (SELECT pg_advisory_xact_lock(424242)) AS guard WHERE kind IN ('assessment_plan','assessment_execute') AND status='running' AND lease_until>now()) UPDATE jobs SET status='running', lease_owner=${workerId}, lease_until=now()+interval '30 seconds', heartbeat_at=now(), attempts=attempts+1, lease_epoch=lease_epoch+1, updated_at=now() WHERE id=(SELECT id FROM jobs WHERE kind IN ('assessment_plan','assessment_execute') AND (status='queued' OR (status='running' AND lease_until<now())) AND attempts<${limits.maxAttempts} ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1) AND (SELECT n FROM capacity)<${limits.maxConcurrent} RETURNING id`,
   );
   return rows[0]?.id;
 }
@@ -37,12 +38,14 @@ async function runJob(jobId: string) {
   const [job] = await database.select().from(jobs).where(eq(jobs.id, jobId));
   if (!job || !job.input.runId) return;
   const runId = job.input.runId;
+  const epoch = job.leaseEpoch;
   const controller = new AbortController();
   const verify = async () => {
     const [state] = await database
       .select({
         status: jobs.status,
         leaseOwner: jobs.leaseOwner,
+        leaseEpoch: jobs.leaseEpoch,
         leaseValid: sql<boolean>`${jobs.leaseUntil} > now()`,
       })
       .from(jobs)
@@ -59,6 +62,7 @@ async function runJob(jobId: string) {
     return (
       state?.status === "running" &&
       state.leaseOwner === workerId &&
+      state.leaseEpoch === epoch &&
       state.leaseValid &&
       run?.jobId === jobId &&
       run.status !== "CANCELLED"
@@ -76,6 +80,7 @@ async function runJob(jobId: string) {
           and(
             eq(jobs.id, jobId),
             eq(jobs.leaseOwner, workerId),
+            eq(jobs.leaseEpoch, epoch),
             eq(jobs.status, "running"),
           ),
         )
@@ -135,6 +140,14 @@ async function runJob(jobId: string) {
       .limit(limits.maxEvidence);
     const base = { objective: run.objective, assetName: asset.name, evidence };
     async function configFor(agentId: string) {
+      const snapshot = run.agentConfigSnapshot as Record<
+        string,
+        { provider: "mock" | "openai"; model: string }
+      > | null;
+      if (job.kind === "assessment_execute")
+        return (
+          snapshot?.[agentId] ?? { provider: "mock" as const, model: "mock-v1" }
+        );
       const [setting] = await database
         .select()
         .from(agentSettings)
@@ -168,7 +181,7 @@ async function runJob(jobId: string) {
     if (job.kind === "assessment_plan") {
       if (run.status !== "PLANNING") throw new Error("Run state changed");
       const config = await configFor("orchestrator");
-      const output = validatePlan(
+      const planned = validatePlan(
         planSchema.parse(
           (await completedOutput("orchestrator")) ??
             (await executeAgent(
@@ -178,11 +191,33 @@ async function runJob(jobId: string) {
               config.model,
               config.provider,
               workerId,
+              epoch,
               controller.signal,
               verify,
             )),
         ),
       );
+      const output =
+        run.mode === "technical"
+          ? {
+              ...planned,
+              limitations: [
+                "Bounded authorized HEAD and TLS metadata only; no active scan, exploitation, or automatic redirect following.",
+              ],
+              technical: {
+                scope: run.scopeUrl ?? "",
+                capabilities: run.requestedCapabilities,
+                maxRequests: run.requestedMaxRequests,
+                expectedResults: run.requestedCapabilities.map((capability) =>
+                  capability === "web.http_metadata"
+                    ? "HTTP metadata"
+                    : capability === "web.security_headers"
+                      ? "Security header observations"
+                      : "TLS certificate metadata",
+                ),
+              },
+            }
+          : planned;
       if (!(await verify())) throw new Error("Run cancelled or lease lost");
       await database.transaction(async (tx) => {
         const [current] = await tx
@@ -192,6 +227,18 @@ async function runJob(jobId: string) {
           .for("update");
         if (current?.status !== "PLANNING" || current.jobId !== jobId)
           throw new Error("Run state changed");
+        const [lease] = await tx
+          .select()
+          .from(jobs)
+          .where(eq(jobs.id, jobId))
+          .for("update");
+        if (
+          lease?.leaseOwner !== workerId ||
+          lease.leaseEpoch !== epoch ||
+          !lease.leaseUntil ||
+          lease.leaseUntil <= new Date()
+        )
+          throw new Error("Lease lost");
         const version = current.planVersion + 1;
         await tx.insert(assessmentPlans).values({
           organizationId: run.organizationId,
@@ -221,6 +268,7 @@ async function runJob(jobId: string) {
             and(
               eq(jobs.id, jobId),
               eq(jobs.leaseOwner, workerId),
+              eq(jobs.leaseEpoch, epoch),
               eq(jobs.status, "running"),
             ),
           );
@@ -267,6 +315,18 @@ async function runJob(jobId: string) {
           current.jobId !== jobId
         )
           throw new Error("Run state changed");
+        const [lease] = await tx
+          .select()
+          .from(jobs)
+          .where(eq(jobs.id, jobId))
+          .for("update");
+        if (
+          lease?.leaseOwner !== workerId ||
+          lease.leaseEpoch !== epoch ||
+          !lease.leaseUntil ||
+          lease.leaseUntil <= new Date()
+        )
+          throw new Error("Lease lost");
         if (current.status === "APPROVED") {
           await tx
             .update(assessmentRuns)
@@ -281,6 +341,23 @@ async function runJob(jobId: string) {
           });
         }
       });
+      if (run.mode === "technical")
+        await executeTechnical(run, jobId, workerId, epoch, controller.signal);
+      const currentEvidence = await database
+        .select({
+          id: evidenceRecords.id,
+          source: evidenceRecords.source,
+          content: evidenceRecords.content,
+        })
+        .from(evidenceRecords)
+        .where(
+          and(
+            eq(evidenceRecords.runId, run.id),
+            eq(evidenceRecords.organizationId, run.organizationId),
+          ),
+        )
+        .limit(limits.maxEvidence);
+      base.evidence = currentEvidence;
       const securityConfig = await configFor("security");
       const security = securitySchema.parse(
         (await completedOutput("security")) ??
@@ -291,6 +368,7 @@ async function runJob(jobId: string) {
             securityConfig.model,
             securityConfig.provider,
             workerId,
+            epoch,
             controller.signal,
             verify,
           )),
@@ -305,6 +383,7 @@ async function runJob(jobId: string) {
             validationConfig.model,
             validationConfig.provider,
             workerId,
+            epoch,
             controller.signal,
             verify,
           )),
@@ -319,6 +398,7 @@ async function runJob(jobId: string) {
             reportConfig.model,
             reportConfig.provider,
             workerId,
+            epoch,
             controller.signal,
             verify,
           )),
@@ -328,7 +408,7 @@ async function runJob(jobId: string) {
         `Assessment: ${run.objective}`,
         [],
       );
-      const content = `${generated.content}\n\n## Evidence-only summary\n${reportOutput.summary}\n\n## Limitations\n${reportOutput.limitations.map((v) => `- ${v}`).join("\n")}\n\n## Recommendations\n${reportOutput.recommendations.map((v) => `- ${v}`).join("\n")}`;
+      const content = `${generated.content}\n\n## ${run.mode === "technical" ? "Authorized technical summary" : "Evidence-only summary"}\n${reportOutput.summary}\n\n## Limitations\n${reportOutput.limitations.map((v) => `- ${v}`).join("\n")}\n\n## Recommendations\n${reportOutput.recommendations.map((v) => `- ${v}`).join("\n")}`;
       await database.transaction(async (tx) => {
         const [current] = await tx
           .select()
@@ -344,7 +424,10 @@ async function runJob(jobId: string) {
           .for("update");
         if (
           currentJob?.leaseOwner !== workerId ||
-          currentJob.status !== "running"
+          currentJob.status !== "running" ||
+          currentJob.leaseEpoch !== epoch ||
+          !currentJob.leaseUntil ||
+          currentJob.leaseUntil <= new Date()
         )
           throw new Error("Lease lost");
         const [report] = await tx
@@ -400,10 +483,12 @@ async function runJob(jobId: string) {
         .for("update");
       if (
         currentJob?.leaseOwner !== workerId ||
-        currentJob.status !== "running"
+        currentJob.status !== "running" ||
+        currentJob.leaseEpoch !== epoch
       )
         return;
       const retry =
+        run?.mode !== "technical" &&
         currentJob.attempts < limits.maxAttempts &&
         run?.status !== "CANCELLED" &&
         !controller.signal.aborted;

@@ -32,7 +32,14 @@ const fieldMap: Record<
 };
 const columns: Record<Kind, string[]> = {
   assessments: ["name", "assetId", "status", "progress"],
-  findings: ["title", "assetId", "severity", "status"],
+  findings: [
+    "title",
+    "assetId",
+    "severity",
+    "classification",
+    "reviewState",
+    "status",
+  ],
   reports: ["name", "type", "status", "content"],
   connectors: ["name", "baseUrl", "status"],
 };
@@ -46,6 +53,8 @@ const labels = {
     assetId: "Asset",
     title: "Finding",
     severity: "Severity",
+    classification: "Classification",
+    reviewState: "Review",
     evidence: "Evidence",
     type: "Type",
     baseUrl: "HTTPS URL",
@@ -62,6 +71,8 @@ const labels = {
     assetId: "Ativo",
     title: "Achado",
     severity: "Severidade",
+    classification: "Classificação",
+    reviewState: "Revisão",
     evidence: "Evidência",
     type: "Tipo",
     baseUrl: "URL HTTPS",
@@ -76,6 +87,16 @@ export function OperationalPage({ kind }: { kind: Kind }) {
   const t = pt ? labels.pt : labels.en;
   const [rows, setRows] = useState<Row[]>([]);
   const [assets, setAssets] = useState<Row[]>([]);
+  const [securityTools, setSecurityTools] = useState<
+    {
+      id: string;
+      name: string;
+      version: string;
+      available: boolean;
+      authorization: string;
+      description: string;
+    }[]
+  >([]);
   const [role, setRole] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -98,14 +119,18 @@ export function OperationalPage({ kind }: { kind: Kind }) {
       ),
       fetch("/api/resources/assets").then((response) => response.json()),
       fetch("/api/organization").then((response) => response.json()),
+      kind === "connectors"
+        ? fetch("/api/security/tools").then((response) => response.json())
+        : Promise.resolve([]),
     ])
-      .then(([items, targets, org]) => {
+      .then(([items, targets, org, tools]) => {
         if (!active) return;
         if (!Array.isArray(items))
           throw new Error(items.error ?? "Request failed");
         setRows(items);
         setAssets(Array.isArray(targets) ? targets : []);
         setRole(org.role ?? "");
+        setSecurityTools(Array.isArray(tools) ? tools : []);
       })
       .catch((cause) => {
         if (active) setError(String(cause));
@@ -191,8 +216,8 @@ export function OperationalPage({ kind }: { kind: Kind }) {
                 : "Planned assessment records; no scans are executed."
               : kind === "findings"
                 ? pt
-                  ? "Achados registrados manualmente, sem verificação automática."
-                  : "Manually recorded findings, without automatic verification."
+                  ? "Observações técnicas e achados registrados, sujeitos à revisão humana."
+                  : "Technical observations and recorded findings, subject to human review."
                 : kind === "connectors"
                   ? pt
                     ? "Configurações armazenadas. Operações externas desativadas."
@@ -210,6 +235,31 @@ export function OperationalPage({ kind }: { kind: Kind }) {
           {pt ? "Atualizar" : "Refresh"}
         </Button>
       </div>
+      {kind === "connectors" && (
+        <section className="panel setting-panel" style={{ marginBottom: 18 }}>
+          <h2>{pt ? "Ferramentas de segurança" : "Security tools"}</h2>
+          <div className="engine-run-list">
+            {securityTools.map((tool) => (
+              <div key={tool.id}>
+                <strong>
+                  {tool.name} · {tool.id} · v{tool.version}
+                </strong>
+                <p>{tool.description}</p>
+                <small>
+                  {tool.available
+                    ? pt
+                      ? "Disponível para execução autorizada"
+                      : "Available for authorized execution"
+                    : pt
+                      ? "Indisponível: runtime isolado ausente"
+                      : "Unavailable: isolated runtime absent"}{" "}
+                  · {tool.authorization}
+                </small>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
       {canCreate && (
         <div className="panel setting-panel" style={{ marginBottom: 18 }}>
           <h2>{pt ? "Adicionar registro" : "Add record"}</h2>

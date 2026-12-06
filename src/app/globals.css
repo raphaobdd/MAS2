@@ -1435,6 +1435,26 @@ a {
   min-height: 90px;
   resize: vertical;
 }
+.engine-capabilities {
+  display: grid;
+  gap: 12px;
+}
+.engine-capabilities strong {
+  font-size: 14px;
+}
+.engine-form label.engine-check-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+.engine-form .engine-check-option input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  flex: none;
+  accent-color: #4d83ff;
+}
 .engine-actions {
   display: flex;
   flex-wrap: wrap;

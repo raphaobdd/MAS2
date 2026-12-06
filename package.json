@@ -12,6 +12,7 @@
     "test": "tsx --test src/lib/*.test.ts",
     "test:integration": "tsx tests/enterprise-smoke.ts",
     "test:engine": "node --env-file=.env.local --import tsx tests/engine-smoke.ts",
+    "test:security": "node --env-file=.env.local --import tsx tests/security-smoke.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "worker": "tsx scripts/worker.ts",

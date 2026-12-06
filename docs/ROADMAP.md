@@ -18,6 +18,10 @@ Validação da entrega: lint, typecheck, 8 testes unitários, testes de integra�
 
 Pendente para operação externa: autorização e teste controlado do provedor OpenAI, orçamento e política de dados de clientes. Nenhuma chamada real ao provedor foi feita nesta etapa.
 
-## MAS2-004
+## MAS2-004 — Security Execution & Tool Integration
 
-Não iniciada.
+Implementada para laboratório local: registro central de ferramentas, autorização técnica vinculada à organização, ativo, URL exata, plano, capacidades, prazo e limite de operações; execução HEAD, análise determinística de headers e inspeção TLS validada; evidências com proveniência e hash, observações em Findings e relatório pelo motor de quatro agentes. O worker usa fencing por época de lease, congela a configuração dos agentes e não repete tentativas técnicas incertas. Revogação e cancelamento impedem novas operações.
+
+O adaptador de análise passiva ZAP está registrado como indisponível, pois não há runtime isolado. Chamadas a alvos públicos permanecem desativadas por padrão. A validação da etapa usa apenas fixture HTTPS local com certificado temporário e dados sintéticos. Nenhuma varredura ativa ou chamada paga foi executada.
+
+Pendente para operação fora do laboratório: autorização específica para alvos, revisão da política de rede pública e ambiente ZAP isolado. Essas condições não são necessárias para o fluxo local autorizado.

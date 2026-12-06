@@ -11,12 +11,19 @@ import {
 } from "@/db/schema";
 import { activeContext, authorize, badRequest } from "@/lib/api";
 import { limits } from "@/lib/engine/definitions";
+import { normalizeScope } from "@/lib/security/network";
+import { selectedTools } from "@/lib/security/registry";
 
 const creation = z
   .object({
     name: z.string().trim().min(1).max(200),
     assetId: z.uuid(),
     objective: z.string().trim().min(10).max(limits.maxObjectiveChars),
+    mode: z.enum(["evidence_only", "technical"]).default("evidence_only"),
+    scopeUrl: z.url().optional(),
+    requestedCapabilities: z.array(z.string()).max(3).default([]),
+    declaredAuthorization: z.boolean().default(false),
+    requestedMaxRequests: z.number().int().min(1).max(2).default(2),
     evidence: z
       .array(
         z.object({
@@ -24,7 +31,7 @@ const creation = z
           content: z.string().trim().min(1).max(limits.maxEvidenceChars),
         }),
       )
-      .min(1)
+      .min(0)
       .max(limits.maxEvidence),
   })
   .refine(
@@ -57,6 +64,31 @@ export async function POST(request: Request) {
   }
   const parsed = creation.safeParse(body);
   if (!parsed.success) return badRequest(parsed.error.message);
+  if (parsed.data.mode === "technical") {
+    try {
+      if (!parsed.data.declaredAuthorization || !parsed.data.scopeUrl)
+        throw new Error("Authorization declaration and exact scope required");
+      normalizeScope(parsed.data.scopeUrl);
+      const tools = selectedTools(parsed.data.requestedCapabilities);
+      if (!tools.includes("web.http_metadata"))
+        throw new Error("HTTP metadata capability required");
+      if (
+        tools.includes("web.tls_inspection") &&
+        !parsed.data.scopeUrl.startsWith("https://")
+      )
+        throw new Error("TLS requires HTTPS");
+      if (
+        tools.filter((id) => id !== "web.security_headers").length >
+        parsed.data.requestedMaxRequests
+      )
+        throw new Error("Request limit too low");
+    } catch (error) {
+      return badRequest(
+        error instanceof Error ? error.message : "Invalid technical scope",
+      );
+    }
+  } else if (!parsed.data.evidence.length)
+    return badRequest("Evidence required");
   const database = db();
   const [asset] = await database
     .select({ id: assets.id, name: assets.name })
@@ -90,24 +122,36 @@ export async function POST(request: Request) {
         assessmentId: assessment.id,
         requestedBy: context.userId,
         objective: parsed.data.objective,
+        mode: parsed.data.mode,
+        scopeUrl:
+          parsed.data.mode === "technical"
+            ? normalizeScope(parsed.data.scopeUrl ?? "")
+            : null,
+        requestedCapabilities:
+          parsed.data.mode === "technical"
+            ? parsed.data.requestedCapabilities
+            : [],
+        declaredAuthorization: parsed.data.declaredAuthorization,
+        requestedMaxRequests: parsed.data.requestedMaxRequests,
       })
       .returning();
-    await tx.insert(evidenceRecords).values(
-      parsed.data.evidence.map((item) => ({
-        organizationId: context.organizationId,
-        runId: run.id,
-        submittedBy: context.userId,
-        source: item.source,
-        content: item.content,
-      })),
-    );
+    if (parsed.data.evidence.length)
+      await tx.insert(evidenceRecords).values(
+        parsed.data.evidence.map((item) => ({
+          organizationId: context.organizationId,
+          runId: run.id,
+          submittedBy: context.userId,
+          source: item.source,
+          content: item.content,
+        })),
+      );
     await tx.insert(executionEvents).values({
       organizationId: context.organizationId,
       runId: run.id,
       kind: "run.created",
       detail: {
         evidenceCount: parsed.data.evidence.length,
-        mode: "evidence_only",
+        mode: parsed.data.mode,
       },
     });
     await tx.insert(auditEvents).values({

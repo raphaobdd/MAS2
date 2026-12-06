@@ -28,6 +28,7 @@ export interface EngineProvider {
 }
 
 function mockOutput(agent: AgentId, input: AgentInput): unknown {
+  const technical = input.evidence.some((item) => item.source === "technical");
   if (agent === "orchestrator")
     return {
       objectives: [input.objective],
@@ -69,12 +70,14 @@ function mockOutput(agent: AgentId, input: AgentInput): unknown {
   if (agent === "security")
     return {
       observations: input.evidence.map((e) => ({
-        statement: `Supplied record: ${e.source}`,
+        statement: `${e.source === "technical" ? "Authorized tool record" : "Supplied record"}: ${e.source}`,
         evidenceIds: [e.id],
-        hypothesis:
-          "The supplied record may warrant manual review; no vulnerability is confirmed.",
-        proposedVerification:
-          "Obtain explicit authorization and independent technical evidence in a separate stage.",
+        hypothesis: technical
+          ? "The bounded technical observation may warrant human review; no exploitable vulnerability is confirmed."
+          : "The supplied record may warrant manual review; no vulnerability is confirmed.",
+        proposedVerification: technical
+          ? "Review the authorized tool evidence and its limitations."
+          : "Obtain explicit authorization and independent technical evidence in a separate stage.",
       })),
     };
   if (agent === "validation") {
@@ -88,21 +91,28 @@ function mockOutput(agent: AgentId, input: AgentInput): unknown {
         ? observations.data.map((o) => ({
             statement: o.statement,
             classification: "inconclusive",
-            rationale:
-              "Supplied evidence alone does not independently verify a vulnerability.",
+            rationale: technical
+              ? "The bounded tool result supports an observation, not exploitability."
+              : "Supplied evidence alone does not independently verify a vulnerability.",
             evidenceIds: o.evidenceIds,
           }))
         : [],
     };
   }
   return {
-    summary: `Evidence-only review for ${input.assetName}: ${input.evidence.length} supplied record(s). No vulnerability was technically verified.`,
-    limitations: [
-      "No asset interaction or independent technical verification.",
-    ],
-    recommendations: [
-      "Review the supplied records and obtain separate authorization before technical testing.",
-    ],
+    summary: technical
+      ? `Authorized bounded technical review for ${input.assetName}: ${input.evidence.length} tool record(s). No exploitable vulnerability was verified.`
+      : `Evidence-only review for ${input.assetName}: ${input.evidence.length} supplied record(s). No vulnerability was technically verified.`,
+    limitations: technical
+      ? ["HEAD and TLS metadata only; no active testing or exploitation."]
+      : ["No asset interaction or independent technical verification."],
+    recommendations: technical
+      ? [
+          "Review recorded observations and their evidence before deciding next steps.",
+        ]
+      : [
+          "Review the supplied records and obtain separate authorization before technical testing.",
+        ],
   };
 }
 export const mockProvider: EngineProvider = {

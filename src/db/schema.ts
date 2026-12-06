@@ -217,11 +217,28 @@ export const findings = pgTable(
     severity: text("severity").notNull(),
     status: text("status").notNull().default("Open"),
     evidence: text("evidence"),
+    description: text("description").notNull().default(""),
+    confidence: text("confidence").notNull().default("low"),
+    evidenceIds: uuid("evidence_ids").array().notNull().default([]),
+    origin: text("origin").notNull().default("manual"),
+    recommendation: text("recommendation").notNull().default(""),
+    reviewState: text("review_state").notNull().default("needs_review"),
+    classification: text("classification")
+      .notNull()
+      .default("recorded_finding"),
+    fingerprint: text("fingerprint"),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
   (t) => [
     index("findings_owner_idx").on(t.ownerId),
     index("findings_org_idx").on(t.organizationId),
+    uniqueIndex("findings_org_fingerprint_idx").on(
+      t.organizationId,
+      t.fingerprint,
+    ),
     foreignKey({
       name: "findings_org_asset_fk",
       columns: [t.organizationId, t.assetId],
@@ -274,6 +291,7 @@ export const jobs = pgTable(
     leaseOwner: text("lease_owner"),
     leaseUntil: timestamp("lease_until", { withTimezone: true }),
     heartbeatAt: timestamp("heartbeat_at", { withTimezone: true }),
+    leaseEpoch: integer("lease_epoch").notNull().default(0),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
@@ -318,6 +336,19 @@ export const assessmentRuns = pgTable(
       .notNull()
       .references(() => user.id),
     objective: text("objective").notNull(),
+    mode: text("mode").notNull().default("evidence_only"),
+    scopeUrl: text("scope_url"),
+    requestedCapabilities: text("requested_capabilities")
+      .array()
+      .notNull()
+      .default([]),
+    declaredAuthorization: boolean("declared_authorization")
+      .notNull()
+      .default(false),
+    requestedMaxRequests: integer("requested_max_requests")
+      .notNull()
+      .default(2),
+    agentConfigSnapshot: jsonb("agent_config_snapshot"),
     status: text("status").notNull().default("DRAFT"),
     provider: text("provider").notNull().default("mock"),
     planVersion: integer("plan_version").notNull().default(0),
@@ -492,6 +523,15 @@ export const evidenceRecords = pgTable(
       .references(() => user.id),
     source: text("source").notNull(),
     content: text("content").notNull(),
+    assessmentId: uuid("assessment_id"),
+    toolRunId: uuid("tool_run_id"),
+    toolId: text("tool_id"),
+    toolVersion: text("tool_version"),
+    capability: text("capability"),
+    target: text("target"),
+    provenance: text("provenance").notNull().default("user_supplied"),
+    contentHash: text("content_hash"),
+    limitations: text("limitations").array().notNull().default([]),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -502,6 +542,16 @@ export const evidenceRecords = pgTable(
       name: "evidence_org_run_fk",
       columns: [t.organizationId, t.runId],
       foreignColumns: [assessmentRuns.organizationId, assessmentRuns.id],
+    }),
+    foreignKey({
+      name: "evidence_org_assessment_fk",
+      columns: [t.organizationId, t.assessmentId],
+      foreignColumns: [assessments.organizationId, assessments.id],
+    }),
+    foreignKey({
+      name: "evidence_org_tool_run_fk",
+      columns: [t.organizationId, t.runId, t.toolRunId],
+      foreignColumns: [toolRuns.organizationId, toolRuns.runId, toolRuns.id],
     }),
   ],
 );
@@ -582,5 +632,95 @@ export const agentSettings = pgTable(
   },
   (t) => [
     uniqueIndex("agent_settings_org_agent_idx").on(t.organizationId, t.agentId),
+  ],
+);
+
+export const executionAuthorizations = pgTable(
+  "execution_authorizations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    runId: uuid("run_id").notNull(),
+    assetId: uuid("asset_id").notNull(),
+    assetIdentifier: text("asset_identifier").notNull(),
+    scopeUrl: text("scope_url").notNull(),
+    capabilities: text("capabilities").array().notNull(),
+    approvedBy: text("approved_by")
+      .notNull()
+      .references(() => user.id),
+    planVersion: integer("plan_version").notNull(),
+    planHash: text("plan_hash").notNull(),
+    validFrom: timestamp("valid_from", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    validUntil: timestamp("valid_until", { withTimezone: true }).notNull(),
+    maxRequests: integer("max_requests").notNull(),
+    requestsUsed: integer("requests_used").notNull().default(0),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("execution_auth_org_run_idx").on(t.organizationId, t.runId),
+    uniqueIndex("execution_auth_org_id_idx").on(t.organizationId, t.id),
+    foreignKey({
+      name: "execution_auth_org_run_fk",
+      columns: [t.organizationId, t.runId],
+      foreignColumns: [assessmentRuns.organizationId, assessmentRuns.id],
+    }),
+    foreignKey({
+      name: "execution_auth_org_asset_fk",
+      columns: [t.organizationId, t.assetId],
+      foreignColumns: [assets.organizationId, assets.id],
+    }),
+  ],
+);
+
+export const toolRuns = pgTable(
+  "tool_runs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    runId: uuid("run_id").notNull(),
+    authorizationId: uuid("authorization_id").notNull(),
+    toolId: text("tool_id").notNull(),
+    toolVersion: text("tool_version").notNull(),
+    capability: text("capability").notNull(),
+    status: text("status").notNull().default("PENDING"),
+    leaseEpoch: integer("lease_epoch").notNull(),
+    inputHash: text("input_hash").notNull(),
+    output: jsonb("output"),
+    error: text("error"),
+    durationMs: integer("duration_ms"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("tool_runs_org_run_tool_idx").on(
+      t.organizationId,
+      t.runId,
+      t.toolId,
+    ),
+    uniqueIndex("tool_runs_org_run_id_idx").on(t.organizationId, t.runId, t.id),
+    foreignKey({
+      name: "tool_runs_org_run_fk",
+      columns: [t.organizationId, t.runId],
+      foreignColumns: [assessmentRuns.organizationId, assessmentRuns.id],
+    }),
+    foreignKey({
+      name: "tool_runs_org_auth_fk",
+      columns: [t.organizationId, t.authorizationId],
+      foreignColumns: [
+        executionAuthorizations.organizationId,
+        executionAuthorizations.id,
+      ],
+    }),
   ],
 );

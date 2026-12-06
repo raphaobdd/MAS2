@@ -5,7 +5,10 @@ import {
   agentSettings,
   assessmentPlans,
   assessmentRuns,
+  assessments,
+  assets,
   auditEvents,
+  executionAuthorizations,
   executionEvents,
   jobs,
   memberships,
@@ -15,10 +18,13 @@ import { authorize, badRequest } from "@/lib/api";
 import { canTransition, type RunState } from "@/lib/engine/definitions";
 import { hashPlan } from "@/lib/engine/store";
 import { can, type Role } from "@/lib/permissions";
+import { normalizeScope } from "@/lib/security/network";
+import { selectedTools } from "@/lib/security/registry";
 
 const actionSchema = z.object({
-  action: z.enum(["plan", "approve", "reject", "cancel"]),
+  action: z.enum(["plan", "approve", "reject", "cancel", "revoke"]),
   reason: z.string().max(500).optional(),
+  validMinutes: z.number().int().min(1).max(60).default(15),
 });
 export async function POST(
   request: Request,
@@ -34,7 +40,7 @@ export async function POST(
   if (!parsed.success) return badRequest(parsed.error.message);
   const context = await authorize(
     request,
-    parsed.data.action === "approve" || parsed.data.action === "reject"
+    ["approve", "reject", "revoke"].includes(parsed.data.action)
       ? "assessment_runs.approve"
       : "assessments.create",
   );
@@ -67,7 +73,7 @@ export async function POST(
       !role ||
       !can(
         role,
-        action === "approve" || action === "reject"
+        ["approve", "reject", "revoke"].includes(action)
           ? "assessment_runs.approve"
           : "assessments.create",
       )
@@ -83,7 +89,34 @@ export async function POST(
         error: "Only the requester or an administrator can change this run",
         status: 403,
       };
-    if (action === "cancel") {
+    if (action === "revoke") {
+      if (run.mode !== "technical")
+        return { error: "Not a technical run", status: 409 };
+      await tx
+        .update(executionAuthorizations)
+        .set({ revokedAt: new Date() })
+        .where(
+          and(
+            eq(executionAuthorizations.organizationId, context.organizationId),
+            eq(executionAuthorizations.runId, id),
+          ),
+        );
+      if (canTransition(run.status as RunState, "CANCELLED")) {
+        await tx
+          .update(assessmentRuns)
+          .set({
+            status: "CANCELLED",
+            finishedAt: new Date(),
+            updatedAt: new Date(),
+          })
+          .where(eq(assessmentRuns.id, id));
+        if (run.jobId)
+          await tx
+            .update(jobs)
+            .set({ status: "cancelled", leaseOwner: null, leaseUntil: null })
+            .where(eq(jobs.id, run.jobId));
+      }
+    } else if (action === "cancel") {
       if (!canTransition(run.status as RunState, "CANCELLED"))
         return { error: "Cannot cancel this run", status: 409 };
       await tx
@@ -94,6 +127,19 @@ export async function POST(
           updatedAt: new Date(),
         })
         .where(eq(assessmentRuns.id, id));
+      if (run.mode === "technical")
+        await tx
+          .update(executionAuthorizations)
+          .set({ revokedAt: new Date() })
+          .where(
+            and(
+              eq(
+                executionAuthorizations.organizationId,
+                context.organizationId,
+              ),
+              eq(executionAuthorizations.runId, id),
+            ),
+          );
       if (run.jobId)
         await tx
           .update(jobs)
@@ -122,6 +168,22 @@ export async function POST(
           ),
         );
       const provider = setting?.provider ?? "mock";
+      if (run.mode === "technical") {
+        if (!run.declaredAuthorization || !run.scopeUrl)
+          return {
+            error: "Technical authorization declaration missing",
+            status: 409,
+          };
+        try {
+          selectedTools(run.requestedCapabilities);
+          normalizeScope(run.scopeUrl);
+        } catch {
+          return {
+            error: "Invalid technical capabilities or scope",
+            status: 409,
+          };
+        }
+      }
       if (
         provider === "openai" &&
         process.env.AI_EXTERNAL_EXECUTION_APPROVED !== "true"
@@ -162,6 +224,66 @@ export async function POST(
         );
       if (!plan || plan.hash !== hashPlan(plan.content))
         return { error: "Plan version changed", status: 409 };
+      if (action === "approve" && run.mode === "technical") {
+        if (!run.declaredAuthorization || !run.scopeUrl)
+          return {
+            error: "Technical authorization declaration missing",
+            status: 409,
+          };
+        let scope: string;
+        try {
+          scope = normalizeScope(run.scopeUrl);
+          selectedTools(run.requestedCapabilities);
+        } catch {
+          return {
+            error: "Invalid technical scope or capabilities",
+            status: 409,
+          };
+        }
+        const [assessment] = await tx
+          .select({ assetId: assessments.assetId })
+          .from(assessments)
+          .where(
+            and(
+              eq(assessments.id, run.assessmentId),
+              eq(assessments.organizationId, context.organizationId),
+            ),
+          );
+        const [asset] = assessment
+          ? await tx
+              .select({ identifier: assets.identifier, type: assets.type })
+              .from(assets)
+              .where(
+                and(
+                  eq(assets.id, assessment.assetId),
+                  eq(assets.organizationId, context.organizationId),
+                ),
+              )
+          : [];
+        if (
+          !asset ||
+          !["web application", "api"].includes(asset.type.toLowerCase()) ||
+          asset.identifier !== run.scopeUrl ||
+          normalizeScope(asset.identifier) !== scope
+        )
+          return {
+            error: "Asset identifier must match exact approved URL",
+            status: 409,
+          };
+        await tx.insert(executionAuthorizations).values({
+          organizationId: context.organizationId,
+          runId: id,
+          assetId: assessment.assetId,
+          assetIdentifier: asset.identifier,
+          scopeUrl: scope,
+          capabilities: run.requestedCapabilities,
+          approvedBy: context.userId,
+          planVersion: run.planVersion,
+          planHash: plan.hash,
+          validUntil: new Date(Date.now() + parsed.data.validMinutes * 60000),
+          maxRequests: run.requestedMaxRequests,
+        });
+      }
       await tx.insert(planApprovals).values({
         organizationId: context.organizationId,
         runId: id,
@@ -180,6 +302,16 @@ export async function POST(
           })
           .where(eq(assessmentRuns.id, id));
       else {
+        const settings = await tx
+          .select()
+          .from(agentSettings)
+          .where(eq(agentSettings.organizationId, context.organizationId));
+        const snapshot = Object.fromEntries(
+          settings.map((item) => [
+            item.agentId,
+            { provider: item.provider, model: item.model },
+          ]),
+        );
         const [job] = await tx
           .insert(jobs)
           .values({
@@ -193,7 +325,12 @@ export async function POST(
           .returning();
         await tx
           .update(assessmentRuns)
-          .set({ status: "APPROVED", jobId: job.id, updatedAt: new Date() })
+          .set({
+            status: "APPROVED",
+            jobId: job.id,
+            agentConfigSnapshot: snapshot,
+            updatedAt: new Date(),
+          })
           .where(eq(assessmentRuns.id, id));
       }
     }

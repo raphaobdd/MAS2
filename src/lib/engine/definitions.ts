@@ -39,6 +39,14 @@ export const transitions: Record<RunState, RunState[]> = {
 export const canTransition = (from: RunState, to: RunState) =>
   transitions[from].includes(to);
 export const planSchema = z.object({
+  technical: z
+    .object({
+      scope: z.url(),
+      capabilities: z.array(z.string()).max(3),
+      maxRequests: z.number().int().min(1).max(2),
+      expectedResults: z.array(z.string()).max(3),
+    })
+    .optional(),
   objectives: z.array(z.string().max(300)).min(1).max(5),
   steps: z
     .array(
@@ -193,7 +201,7 @@ export const agentInputSchema = z
       .array(
         z.object({
           id: z.uuid(),
-          source: z.enum(["synthetic", "user_supplied"]),
+          source: z.enum(["synthetic", "user_supplied", "technical"]),
           content: z.string().min(1).max(limits.maxEvidenceChars),
         }),
       )

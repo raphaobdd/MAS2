@@ -62,3 +62,19 @@ corepack pnpm test:engine # requer servidor local, .env.local e PostgreSQL de de
 O teste integrado cria dados sintéticos em duas organizações e verifica isolamento, VIEWER, relacionamentos, tarefas, dashboard, arquivamento e auditoria. As capturas das interfaces estão em `screenshots/mas2-002-*.png`. Consulte [o roadmap](docs/ROADMAP.md) para o estado da etapa.
 
 O teste `test:engine` cobre planejamento, aprovação, quatro agentes Mock, SSE, relatório, cancelamento, recuperação de lease, limites, saída inválida e isolamento entre organizações. A publicação do código não ativa chamadas externas de IA ou conectores.
+
+## Execução técnica MAS2-004
+
+Em **Assessments**, selecione execução técnica, um ativo Web Application ou API, a URL exata cadastrada, as capacidades e a declaração de autorização. Solicite o plano; um OWNER ou ADMIN aprova a versão e pode revogar a autorização. O worker executa somente as ferramentas aprovadas, persiste evidências estruturadas, observações revisáveis em Findings e o relatório dos agentes. **AI Agents** mostra as capacidades e eventos; **Connectors** mostra disponibilidade e versão das ferramentas. O modo de análise de evidências existente continua disponível.
+
+Ferramentas disponíveis: `web.http_metadata` (uma requisição HEAD sem seguir redirects), `web.security_headers` (análise do HEAD armazenado) e `web.tls_inspection` (uma conexão TLS com certificado validado). `web.passive_analysis` / ZAP está registrado como indisponível, sem execução real. HEAD e TLS contam como duas operações. A execução pública requer autorização específica e `SECURITY_EXTERNAL_EXECUTION_APPROVED=true`; mantenha desativado no laboratório. Não há scans ativos, fuzzing nem chamadas pagas.
+
+Para homologar localmente, inicie Next.js e PostgreSQL como acima. O teste cria uma fixture HTTPS temporária, certificado e chave temporários fora do repositório, define `SECURITY_LAB_ORIGIN` e `SECURITY_LAB_CA_FILE` apenas no processo do teste e encerra a fixture ao terminar:
+
+```powershell
+corepack pnpm test:security
+```
+
+O teste requer OpenSSL instalado em `C:\Program Files\Git\usr\bin\openssl.exe` ou o caminho em `MAS2_OPENSSL`. Também exercita bloqueio antes da aprovação, escopo exato, redirecionamento sem seguimento, prazo, revogação e cancelamento. Para usar o worker contínuo, carregue `DATABASE_URL` e execute `corepack pnpm engine:worker`. A migration `0007` deve ser aplicada antes da atualização do servidor. Os registros de teste permanecem no PostgreSQL de desenvolvimento até limpeza manual. Consulte [a arquitetura](docs/ARCHITECTURE.md) e [o roadmap](docs/ROADMAP.md).
+
+Capturas da interface local: [Assessments](screenshots/mas2-004-assessments.png), [AI Agents](screenshots/mas2-004-agents.png) e [Connectors](screenshots/mas2-004-connectors.png).

@@ -8,10 +8,12 @@ import {
   assessmentPlans,
   assessmentRuns,
   evidenceRecords,
+  executionAuthorizations,
   executionEvents,
   jobs,
   planApprovals,
   reports,
+  toolRuns,
 } from "@/db/schema";
 import { generateReportContent } from "@/lib/report-orchestrator";
 import {
@@ -157,6 +159,27 @@ export async function runDetails(organizationId: string, runId: string) {
       : Promise.resolve([]),
   ]);
   const reportId = jobRows[0]?.result?.reportId;
+  const [technicalTools, authorizations] = await Promise.all([
+    database
+      .select()
+      .from(toolRuns)
+      .where(
+        and(
+          eq(toolRuns.organizationId, organizationId),
+          eq(toolRuns.runId, runId),
+        ),
+      )
+      .orderBy(toolRuns.createdAt),
+    database
+      .select()
+      .from(executionAuthorizations)
+      .where(
+        and(
+          eq(executionAuthorizations.organizationId, organizationId),
+          eq(executionAuthorizations.runId, runId),
+        ),
+      ),
+  ]);
   const reportRows = reportId
     ? await database
         .select()
@@ -178,6 +201,8 @@ export async function runDetails(organizationId: string, runId: string) {
     usage,
     messages,
     report: reportRows[0] ?? null,
+    toolRuns: technicalTools,
+    authorization: authorizations[0] ?? null,
   };
 }
 export async function executeAgent(
@@ -187,6 +212,7 @@ export async function executeAgent(
   model: string,
   providerKind: ProviderKind,
   workerId: string,
+  leaseEpoch: number,
   signal: AbortSignal,
   verify: () => Promise<boolean>,
 ) {
@@ -272,12 +298,23 @@ export async function executeAgent(
         throw new Error("Run cancelled");
       const [lease] = current.jobId
         ? await tx
-            .select({ leaseOwner: jobs.leaseOwner, status: jobs.status })
+            .select({
+              leaseOwner: jobs.leaseOwner,
+              status: jobs.status,
+              leaseEpoch: jobs.leaseEpoch,
+              leaseUntil: jobs.leaseUntil,
+            })
             .from(jobs)
             .where(eq(jobs.id, current.jobId))
             .for("update")
         : [];
-      if (lease?.leaseOwner !== workerId || lease.status !== "running")
+      if (
+        lease?.leaseOwner !== workerId ||
+        lease.status !== "running" ||
+        lease.leaseEpoch !== leaseEpoch ||
+        !lease.leaseUntil ||
+        lease.leaseUntil <= new Date()
+      )
         throw new Error("Lease lost");
       await tx
         .update(agentRuns)
