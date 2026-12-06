@@ -88,6 +88,7 @@ export const validationSchema = z.object({
 });
 export const reportSchema = z.object({
   summary: z.string().max(2000),
+  findingIds: z.array(z.uuid()).max(100).default([]),
   limitations: z.array(z.string().max(500)).max(10),
   recommendations: z.array(z.string().max(500)).max(10),
 });

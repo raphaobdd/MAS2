@@ -113,6 +113,10 @@ function mockOutput(agent: AgentId, input: AgentInput): unknown {
       : [
           "Review the supplied records and obtain separate authorization before technical testing.",
         ],
+    findingIds: (
+      (input.prior as { facts?: { findings?: { id: string }[] } } | undefined)
+        ?.facts?.findings ?? []
+    ).map((item) => item.id),
   };
 }
 export const mockProvider: EngineProvider = {

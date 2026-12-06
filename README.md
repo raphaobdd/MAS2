@@ -78,3 +78,19 @@ corepack pnpm test:security
 O teste requer OpenSSL instalado em `C:\Program Files\Git\usr\bin\openssl.exe` ou o caminho em `MAS2_OPENSSL`. Também exercita bloqueio antes da aprovação, escopo exato, redirecionamento sem seguimento, prazo, revogação e cancelamento. Para usar o worker contínuo, carregue `DATABASE_URL` e execute `corepack pnpm engine:worker`. A migration `0007` deve ser aplicada antes da atualização do servidor. Os registros de teste permanecem no PostgreSQL de desenvolvimento até limpeza manual. Consulte [a arquitetura](docs/ARCHITECTURE.md) e [o roadmap](docs/ROADMAP.md).
 
 Capturas da interface local: [Assessments](screenshots/mas2-004-assessments.png), [AI Agents](screenshots/mas2-004-agents.png) e [Connectors](screenshots/mas2-004-connectors.png).
+
+## Achados e relatórios MAS2-005
+
+**Findings** reúne observações técnicas e registros manuais com filtros, paginação, classificação, confiança, severidade, responsável e histórico de revisão. Observações técnicas equivalentes no mesmo ativo e escopo são consolidadas entre execuções; a contagem de ocorrências e as evidências são preservadas. Um achado resolvido que reaparece volta a Open. Resolução é uma declaração operacional: a interface não indica verificação técnica de correção sem nova evidência.
+
+**Evidence** mostra proveniência, conteúdo técnico limitado e integridade SHA-256 dos registros; uma divergência é exibida. O hash detecta alterações no banco, mas não autentica a origem da evidência. **Reports** gera versões imutáveis com snapshots dos fatos disponíveis no momento, exportáveis em JSON e PDF executivo ou técnico. A geração usa dados estruturados do banco e texto determinístico; não faz chamada a provedor de IA. Os CSVs de achados têm células protegidas contra interpretação como fórmulas.
+
+Antes de iniciar a versão atual, aplique a migration `0008` com `corepack pnpm db:migrate`. O dashboard mostra distribuição de severidade, tendência de achados e ativos com mais achados abertos. A criação e revisão de achados exige ANALYST, ADMIN ou OWNER; aceitação de risco exige ADMIN ou OWNER. Os relatórios e evidências respeitam a organização da sessão.
+
+Valide o fluxo local com o servidor de produção iniciado, worker do motor e PostgreSQL de desenvolvimento:
+
+```powershell
+corepack pnpm test:findings
+```
+
+O teste cria organizações e dados sintéticos, usa apenas uma fixture HTTPS local e cobre recorrência, revisão, permissões, isolamento, integridade, versões e exports. Requer OpenSSL como `test:security`. Os dados sintéticos permanecem no banco de desenvolvimento até limpeza manual. Exemplos sintéticos: [PDF executivo](examples/mas2-005-executive.pdf) e [PDF técnico](examples/mas2-005-technical.pdf). Capturas: [Findings](screenshots/mas2-005-findings.png), [detalhe](screenshots/mas2-005-finding-detail.png), [Evidence](screenshots/mas2-005-evidence.png), [Reports](screenshots/mas2-005-reports.png) e [dashboard](screenshots/mas2-005-risk-analytics.png).

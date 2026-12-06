@@ -14,6 +14,8 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
+  Line,
+  LineChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -39,12 +41,30 @@ type Dashboard = {
   findingsBySeverity: Breakdown[];
   reports: number;
   activity: Activity[];
+  risk: {
+    openBySeverity: Breakdown[];
+    byCategory: Breakdown[];
+    byReview: Breakdown[];
+    byResolution: Breakdown[];
+    byOrigin: Breakdown[];
+    byClassification: Breakdown[];
+    affectedCriticality: Breakdown[];
+    topAssets: {
+      id: string;
+      name: string;
+      criticality: string;
+      value: number;
+    }[];
+    history: { month: string; value: number }[];
+    averageResolutionDays: number | null;
+  };
 };
 const colors: Record<string, string> = {
   Critical: "#ef4444",
   High: "#f97316",
   Medium: "#f59e0b",
   Low: "#427bff",
+  Informational: "#7894ac",
 };
 
 export function OperationalDashboard() {
@@ -161,8 +181,8 @@ export function OperationalDashboard() {
                   </h2>
                   <p>
                     {pt
-                      ? "Achados registrados manualmente"
-                      : "Manually recorded findings"}
+                      ? "Registros de todas as origens"
+                      : "Records from all sources"}
                   </p>
                 </div>
               </div>
@@ -241,6 +261,132 @@ export function OperationalDashboard() {
                     : "Register the first asset to see the breakdown."}
                 </div>
               )}
+            </div>
+          </section>
+          <section className="risk-analytics-grid">
+            <div className="panel risk-panel">
+              <h2>
+                {pt
+                  ? "Achados abertos por severidade"
+                  : "Open findings by severity"}
+              </h2>
+              <div className="legend">
+                {data.risk.openBySeverity.length ? (
+                  data.risk.openBySeverity.map((item) => (
+                    <div className="legend-row" key={item.key}>
+                      <i
+                        className="legend-dot"
+                        style={{ background: colors[item.key] ?? "#7894ac" }}
+                      />
+                      <span>{item.key}</span>
+                      <strong>{item.value}</strong>
+                    </div>
+                  ))
+                ) : (
+                  <p>{pt ? "Nenhum achado aberto." : "No open findings."}</p>
+                )}
+              </div>
+            </div>
+            <div className="panel risk-panel">
+              <h2>
+                {pt
+                  ? "Ativos afetados por criticidade"
+                  : "Affected assets by criticality"}
+              </h2>
+              <div className="legend">
+                {data.risk.affectedCriticality.length ? (
+                  data.risk.affectedCriticality.map((item) => (
+                    <div className="legend-row" key={item.key}>
+                      <span>{item.key}</span>
+                      <strong>{item.value}</strong>
+                    </div>
+                  ))
+                ) : (
+                  <p>{pt ? "Sem dados." : "No data."}</p>
+                )}
+              </div>
+            </div>
+            {[
+              [pt ? "Categorias" : "Categories", data.risk.byCategory],
+              [pt ? "Revisão" : "Review", data.risk.byReview],
+              [pt ? "Resolução" : "Resolution", data.risk.byResolution],
+              [pt ? "Origem" : "Origin", data.risk.byOrigin],
+              [
+                pt ? "Grau de verificação" : "Verification",
+                data.risk.byClassification,
+              ],
+            ].map(([title, rows]) => (
+              <div className="panel risk-panel" key={title as string}>
+                <h2>{title as string}</h2>
+                <div className="legend">
+                  {(rows as Breakdown[]).length ? (
+                    (rows as Breakdown[]).map((item) => (
+                      <div className="legend-row" key={item.key}>
+                        <span>{item.key}</span>
+                        <strong>{item.value}</strong>
+                      </div>
+                    ))
+                  ) : (
+                    <p>{pt ? "Sem dados." : "No data."}</p>
+                  )}
+                </div>
+              </div>
+            ))}
+            <div className="panel risk-panel">
+              <h2>
+                {pt
+                  ? "Ativos com mais achados abertos"
+                  : "Assets with most open findings"}
+              </h2>
+              <div className="legend">
+                {data.risk.topAssets.length ? (
+                  data.risk.topAssets.map((item) => (
+                    <div className="legend-row" key={item.id}>
+                      <span>
+                        {item.name} · {item.criticality}
+                      </span>
+                      <strong>{item.value}</strong>
+                    </div>
+                  ))
+                ) : (
+                  <p>{pt ? "Sem dados." : "No data."}</p>
+                )}
+              </div>
+            </div>
+            <div className="panel risk-panel">
+              <h2>{pt ? "Evolução de eventos" : "Event history"}</h2>
+              {data.risk.history.length >= 2 ? (
+                <div style={{ height: 190 }}>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={data.risk.history}>
+                      <CartesianGrid stroke="var(--border)" />
+                      <XAxis dataKey="month" stroke="var(--muted)" />
+                      <YAxis allowDecimals={false} stroke="var(--muted)" />
+                      <Tooltip />
+                      <Line
+                        type="monotone"
+                        dataKey="value"
+                        stroke="#427bff"
+                        strokeWidth={2}
+                      />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              ) : (
+                <p>
+                  {pt
+                    ? "Histórico insuficiente para tendência."
+                    : "Insufficient history for a trend."}
+                </p>
+              )}
+              <small>
+                {pt ? "Tempo médio de resolução" : "Average resolution time"}:{" "}
+                {data.risk.averageResolutionDays === null
+                  ? pt
+                    ? "indisponível"
+                    : "unavailable"
+                  : `${data.risk.averageResolutionDays} ${pt ? "dias" : "days"}`}
+              </small>
             </div>
           </section>
           <section className="grid-bottom">

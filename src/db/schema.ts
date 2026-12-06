@@ -210,6 +210,7 @@ export const findings = pgTable(
     assessmentId: uuid("assessment_id").references(() => assessments.id, {
       onDelete: "set null",
     }),
+    runId: uuid("run_id"),
     assetId: uuid("asset_id")
       .notNull()
       .references(() => assets.id, { onDelete: "cascade" }),
@@ -218,15 +219,32 @@ export const findings = pgTable(
     status: text("status").notNull().default("Open"),
     evidence: text("evidence"),
     description: text("description").notNull().default(""),
+    category: text("category").notNull().default("Uncategorized"),
+    location: text("location").notNull().default(""),
+    ruleId: text("rule_id").notNull().default(""),
+    impact: text("impact").notNull().default(""),
+    severityRationale: text("severity_rationale")
+      .notNull()
+      .default("Not yet assessed"),
+    assigneeId: text("assignee_id").references(() => user.id),
     confidence: text("confidence").notNull().default("low"),
     evidenceIds: uuid("evidence_ids").array().notNull().default([]),
     origin: text("origin").notNull().default("manual"),
     recommendation: text("recommendation").notNull().default(""),
-    reviewState: text("review_state").notNull().default("needs_review"),
-    classification: text("classification")
-      .notNull()
-      .default("recorded_finding"),
+    reviewState: text("review_state").notNull().default("Pending Review"),
+    classification: text("classification").notNull().default("Observation"),
     fingerprint: text("fingerprint"),
+    occurrenceCount: integer("occurrence_count").notNull().default(1),
+    firstObservedAt: timestamp("first_observed_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    lastObservedAt: timestamp("last_observed_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    resolutionVerifiedAt: timestamp("resolution_verified_at", {
+      withTimezone: true,
+    }),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -235,6 +253,7 @@ export const findings = pgTable(
   (t) => [
     index("findings_owner_idx").on(t.ownerId),
     index("findings_org_idx").on(t.organizationId),
+    uniqueIndex("findings_org_id_idx").on(t.organizationId, t.id),
     uniqueIndex("findings_org_fingerprint_idx").on(
       t.organizationId,
       t.fingerprint,
@@ -249,6 +268,47 @@ export const findings = pgTable(
       columns: [t.organizationId, t.assessmentId],
       foreignColumns: [assessments.organizationId, assessments.id],
     }),
+    foreignKey({
+      name: "findings_org_run_fk",
+      columns: [t.organizationId, t.runId],
+      foreignColumns: [assessmentRuns.organizationId, assessmentRuns.id],
+    }),
+  ],
+);
+export const findingHistory = pgTable(
+  "finding_history",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    findingId: uuid("finding_id").notNull(),
+    actorId: text("actor_id").references(() => user.id),
+    runId: uuid("run_id"),
+    event: text("event").notNull(),
+    fromValue: text("from_value"),
+    toValue: text("to_value"),
+    reason: text("reason"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("finding_history_org_finding_idx").on(
+      t.organizationId,
+      t.findingId,
+      t.createdAt,
+    ),
+    foreignKey({
+      name: "finding_history_org_finding_fk",
+      columns: [t.organizationId, t.findingId],
+      foreignColumns: [findings.organizationId, findings.id],
+    }),
+    foreignKey({
+      name: "finding_history_org_run_fk",
+      columns: [t.organizationId, t.runId],
+      foreignColumns: [assessmentRuns.organizationId, assessmentRuns.id],
+    }),
   ],
 );
 export const reports = pgTable(
@@ -261,6 +321,7 @@ export const reports = pgTable(
     organizationId: uuid("organization_id")
       .notNull()
       .references(() => organizations.id),
+    assessmentId: uuid("assessment_id"),
     name: text("name").notNull(),
     type: text("type").notNull().default("Executive"),
     status: text("status").notNull().default("Draft"),
@@ -270,6 +331,55 @@ export const reports = pgTable(
   (t) => [
     index("reports_owner_idx").on(t.ownerId),
     index("reports_org_idx").on(t.organizationId),
+    uniqueIndex("reports_org_id_idx").on(t.organizationId, t.id),
+    foreignKey({
+      name: "reports_org_assessment_fk",
+      columns: [t.organizationId, t.assessmentId],
+      foreignColumns: [assessments.organizationId, assessments.id],
+    }),
+  ],
+);
+export const reportVersions = pgTable(
+  "report_versions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    reportId: uuid("report_id").notNull(),
+    assessmentId: uuid("assessment_id").notNull(),
+    version: integer("version").notNull(),
+    authorId: text("author_id")
+      .notNull()
+      .references(() => user.id),
+    language: text("language").notNull(),
+    type: text("type").notNull(),
+    snapshot: jsonb("snapshot").$type<Record<string, unknown>>().notNull(),
+    contentHash: text("content_hash").notNull(),
+    configuration: jsonb("configuration")
+      .$type<Record<string, unknown>>()
+      .notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("report_versions_org_report_version_idx").on(
+      t.organizationId,
+      t.reportId,
+      t.version,
+    ),
+    uniqueIndex("report_versions_org_id_idx").on(t.organizationId, t.id),
+    foreignKey({
+      name: "report_versions_org_report_fk",
+      columns: [t.organizationId, t.reportId],
+      foreignColumns: [reports.organizationId, reports.id],
+    }),
+    foreignKey({
+      name: "report_versions_org_assessment_fk",
+      columns: [t.organizationId, t.assessmentId],
+      foreignColumns: [assessments.organizationId, assessments.id],
+    }),
   ],
 );
 export const jobs = pgTable(

@@ -1,0 +1,279 @@
+import PDFDocument from "pdfkit";
+import { type ReportSnapshot, summary } from "./reporting";
+
+const ink = "#17233A";
+const blue = "#376CDE";
+const muted = "#64748B";
+const safe = (value: unknown, max = 1500) =>
+  Array.from(String(value ?? "").slice(0, max))
+    .map((char) =>
+      char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127 ? " " : char,
+    )
+    .join("");
+const severityColor: Record<string, string> = {
+  Critical: "#A61B31",
+  High: "#D14925",
+  Medium: "#BD8315",
+  Low: "#2C6A9B",
+  Informational: "#557081",
+};
+
+export async function renderReportPdf(
+  snapshot: ReportSnapshot,
+  reportId: string,
+  version: number,
+): Promise<Uint8Array> {
+  const pt = snapshot.language === "pt-BR";
+  const pdf = new PDFDocument({
+    autoFirstPage: false,
+    bufferPages: true,
+    size: "A4",
+    margin: 48,
+    info: {
+      Title: `MAS2 ${snapshot.type} Report`,
+      Author: "MAS 2.0",
+      Subject: "Confidential assessment report",
+    },
+  });
+  const chunks: Buffer[] = [];
+  pdf.on("data", (chunk: Buffer) => chunks.push(chunk));
+  const done = new Promise<Uint8Array>((resolve, reject) => {
+    pdf.on("end", () => resolve(Buffer.concat(chunks)));
+    pdf.on("error", reject);
+  });
+  const pageWidth = 595.28;
+  function addPage() {
+    pdf.addPage();
+    pdf.rect(0, 0, pageWidth, 8).fill(blue);
+    pdf.fillColor(ink).font("Helvetica").fontSize(10);
+  }
+  function heading(value: string) {
+    if (pdf.y > 735) addPage();
+    pdf.x = 48;
+    pdf
+      .moveDown(0.8)
+      .font("Helvetica-Bold")
+      .fontSize(17)
+      .fillColor(ink)
+      .text(value, 48, pdf.y, { width: 495 });
+    pdf.moveDown(0.4);
+  }
+  function line(label: string, value: unknown) {
+    if (pdf.y > 745) addPage();
+    pdf.x = 48;
+    pdf
+      .font("Helvetica-Bold")
+      .fontSize(9)
+      .fillColor(muted)
+      .text(label.toUpperCase(), 48, pdf.y, { width: 495 });
+    pdf
+      .font("Helvetica")
+      .fontSize(11)
+      .fillColor(ink)
+      .text(safe(value, 800), 48, pdf.y, { width: 495 });
+    pdf.moveDown(0.35);
+  }
+  function paragraph(value: unknown) {
+    if (pdf.y > 720) addPage();
+    pdf.x = 48;
+    pdf
+      .font("Helvetica")
+      .fontSize(10)
+      .fillColor(ink)
+      .text(safe(value), 48, pdf.y, { width: 495, lineGap: 3 });
+    pdf.moveDown(0.55);
+  }
+  addPage();
+  pdf
+    .moveDown(5)
+    .fillColor(blue)
+    .font("Helvetica-Bold")
+    .fontSize(15)
+    .text("MAS 2.0  /  SECURITY INTELLIGENCE");
+  pdf
+    .moveDown(1)
+    .fillColor(ink)
+    .fontSize(34)
+    .text(
+      snapshot.type === "Executive"
+        ? pt
+          ? "Relatório Executivo"
+          : "Executive Report"
+        : pt
+          ? "Relatório Técnico"
+          : "Technical Report",
+      { width: 470 },
+    );
+  pdf
+    .moveDown(1)
+    .fillColor(muted)
+    .font("Helvetica")
+    .fontSize(14)
+    .text(safe(snapshot.organization.name, 200));
+  pdf.moveDown(0.5).fontSize(11).text(safe(snapshot.assessment.name, 200));
+  pdf
+    .moveDown(3)
+    .strokeColor("#D9E3F2")
+    .moveTo(48, pdf.y)
+    .lineTo(547, pdf.y)
+    .stroke();
+  pdf.moveDown(1.5);
+  line(
+    pt ? "Data" : "Date",
+    new Date(snapshot.generatedAt).toLocaleDateString(snapshot.language),
+  );
+  line(pt ? "Identificador" : "Identifier", `${reportId} / v${version}`);
+  line(pt ? "Ativo" : "Asset", snapshot.asset.name);
+  pdf
+    .moveDown(2)
+    .fillColor(muted)
+    .fontSize(9)
+    .text(
+      pt
+        ? "CONFIDENCIAL — destinado exclusivamente à organização identificada."
+        : "CONFIDENTIAL — intended only for the identified organization.",
+    );
+
+  addPage();
+  heading(pt ? "Resumo da avaliação" : "Assessment overview");
+  line(
+    pt ? "Objetivo" : "Objective",
+    snapshot.run?.objective ?? snapshot.assessment.name,
+  );
+  line(
+    pt ? "Escopo" : "Scope",
+    snapshot.run?.scope ?? snapshot.asset.identifier,
+  );
+  line(
+    pt ? "Período" : "Period",
+    `${snapshot.run?.startedAt ?? snapshot.assessment.createdAt} – ${snapshot.run?.finishedAt ?? snapshot.generatedAt}`,
+  );
+  line(
+    pt ? "Criticidade do ativo" : "Asset criticality",
+    snapshot.asset.criticality,
+  );
+  if (snapshot.run?.mockProvider)
+    paragraph(
+      pt
+        ? "Provider Mock: os textos dos agentes são determinísticos; nenhuma IA paga foi utilizada."
+        : "Mock Provider: agent text is deterministic; no paid AI was used.",
+    );
+  heading(pt ? "Distribuição de achados" : "Finding distribution");
+  const metrics = summary(snapshot);
+  const cells = Object.entries(metrics.bySeverity);
+  const cellWidth = 98;
+  const y = pdf.y;
+  cells.forEach(([severity, count], index) => {
+    const x = 48 + index * 100;
+    pdf.roundedRect(x, y, cellWidth, 55, 6).fill("#F3F6FA");
+    pdf
+      .fillColor(severityColor[severity] ?? ink)
+      .font("Helvetica-Bold")
+      .fontSize(18)
+      .text(String(count), x + 10, y + 9, { width: 80 });
+    pdf
+      .fillColor(muted)
+      .font("Helvetica")
+      .fontSize(8)
+      .text(severity, x + 10, y + 35, { width: 80 });
+  });
+  pdf.y = y + 75;
+  pdf.x = 48;
+  paragraph(
+    pt
+      ? `${metrics.total} achado(s) no snapshot; ${metrics.confirmed} confirmado(s) por revisão humana; ${metrics.open} aberto(s). A ausência de um achado em nova avaliação não comprova correção.`
+      : `${metrics.total} finding(s) in this snapshot; ${metrics.confirmed} confirmed by human review; ${metrics.open} open. Absence in a later assessment does not prove remediation.`,
+  );
+  heading(pt ? "Prioridades" : "Priorities");
+  for (const item of snapshot.findings
+    .filter((finding) => finding.status !== "Resolved")
+    .slice(0, 8)) {
+    if (pdf.y > 715) addPage();
+    pdf.x = 48;
+    pdf
+      .fillColor(severityColor[item.severity] ?? ink)
+      .font("Helvetica-Bold")
+      .fontSize(10)
+      .text(`${item.severity}  ${safe(item.title, 160)}`, 48, pdf.y, {
+        width: 495,
+      });
+    pdf.moveDown(0.3);
+  }
+  if (snapshot.type === "Technical") {
+    heading(pt ? "Metodologia e ferramentas" : "Methodology and tools");
+    paragraph(
+      pt
+        ? "Foram consultados somente registros persistidos e operações técnicas previamente autorizadas. Não houve scan ativo ou exploração."
+        : "Only persisted records and previously authorized technical operations were consulted. No active scan or exploitation occurred.",
+    );
+    for (const tool of snapshot.tools)
+      paragraph(`${tool.id} v${tool.version} — ${tool.status}`);
+    for (const tool of snapshot.unavailableTools)
+      paragraph(`${tool} — unavailable`);
+  }
+  heading(pt ? "Resultados e recomendações" : "Results and recommendations");
+  if (!snapshot.findings.length)
+    paragraph(
+      pt
+        ? "Nenhum achado registrado para esta avaliação."
+        : "No finding recorded for this assessment.",
+    );
+  for (const finding of snapshot.findings) {
+    if (pdf.y > 640) addPage();
+    pdf.roundedRect(48, pdf.y, 495, 23, 4).fill("#F3F6FA");
+    pdf
+      .fillColor(severityColor[finding.severity] ?? ink)
+      .font("Helvetica-Bold")
+      .fontSize(11)
+      .text(`${finding.severity}  ${safe(finding.title, 140)}`, 58, pdf.y + 5, {
+        width: 475,
+      });
+    pdf.y += 32;
+    pdf.x = 48;
+    line(
+      pt ? "Classificação e revisão" : "Classification and review",
+      `${finding.classification} / ${finding.reviewState} / ${finding.status}`,
+    );
+    paragraph(finding.description);
+    line(
+      pt ? "Justificativa da severidade" : "Severity rationale",
+      finding.severityRationale,
+    );
+    if (snapshot.type === "Technical") {
+      line(
+        pt ? "Impacto potencial" : "Potential impact",
+        finding.impact || "Not demonstrated",
+      );
+      line(
+        pt ? "Evidências" : "Evidence",
+        finding.evidenceIds.join(", ") || "—",
+      );
+    }
+    line(pt ? "Recomendação" : "Recommendation", finding.recommendation);
+  }
+  heading(pt ? "Limitações" : "Limitations");
+  for (const limit of snapshot.limitations) paragraph(`• ${limit}`);
+  const count = pdf.bufferedPageRange().count;
+  for (let index = 0; index < count; index++) {
+    pdf.switchToPage(index);
+    pdf.page.margins.bottom = 0;
+    pdf.strokeColor("#D9E3F2").moveTo(48, 798).lineTo(547, 798).stroke();
+    pdf
+      .font("Helvetica")
+      .fontSize(8)
+      .fillColor(muted)
+      .text(
+        `MAS 2.0  ·  ${pt ? "CONFIDENCIAL" : "CONFIDENTIAL"}  ·  ${reportId.slice(0, 8)} v${version}`,
+        48,
+        807,
+        { width: 390, lineBreak: false },
+      );
+    pdf.text(`${index + 1} / ${count}`, 490, 807, {
+      width: 55,
+      align: "right",
+      lineBreak: false,
+    });
+  }
+  pdf.end();
+  return done;
+}

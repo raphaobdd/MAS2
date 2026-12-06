@@ -15,6 +15,7 @@ const routes = [
   { key: "assessments", href: "/assessments", icon: Icons.Scan },
   { key: "agents", href: "/agents", icon: Icons.Robot },
   { key: "findings", href: "/findings", icon: Icons.ShieldWarning },
+  { key: "evidence", href: "/evidence", icon: Icons.Fingerprint },
   { key: "reports", href: "/reports", icon: Icons.FileText },
   { key: "connectors", href: "/connectors", icon: Icons.PlugsConnected },
   { key: "settings", href: "/settings", icon: Icons.GearSix },

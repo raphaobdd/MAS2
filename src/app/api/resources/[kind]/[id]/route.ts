@@ -11,6 +11,11 @@ export async function PATCH(request: Request, { params }: Params) {
   if (!z.uuid().safeParse(id).success) return badRequest("Invalid id");
   if (kind !== "assessments" && kind !== "findings")
     return Response.json({ error: "Operation unavailable" }, { status: 405 });
+  if (kind === "findings")
+    return Response.json(
+      { error: "Use /api/findings/{id} for reviewed transitions" },
+      { status: 410 },
+    );
   const context = await authorize(
     request,
     kind === "assessments" ? "assessments.update" : "findings.write",

@@ -287,6 +287,16 @@ export async function executeAgent(
           "Validation output is not grounded in supplied observations",
         );
     }
+    if (agentId === "report") {
+      const facts = (
+        input.prior as { facts?: { findings?: { id: string }[] } } | undefined
+      )?.facts;
+      const allowed = new Set((facts?.findings ?? []).map((item) => item.id));
+      if (
+        schemas.report.parse(output).findingIds.some((id) => !allowed.has(id))
+      )
+        throw new Error("Report referenced unknown finding");
+    }
     if (!(await verify())) throw new Error("Lease lost or run cancelled");
     await database.transaction(async (tx) => {
       const [current] = await tx

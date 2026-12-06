@@ -9,6 +9,7 @@ import {
   assessments,
   assets,
   evidenceRecords,
+  findings,
   jobs,
   planApprovals,
   reports,
@@ -389,12 +390,35 @@ async function runJob(jobId: string) {
           )),
       );
       const reportConfig = await configFor("report");
+      const findingFacts = await database
+        .select({
+          id: findings.id,
+          title: findings.title,
+          severity: findings.severity,
+          status: findings.status,
+          reviewState: findings.reviewState,
+          evidenceIds: findings.evidenceIds,
+        })
+        .from(findings)
+        .where(
+          and(
+            eq(findings.organizationId, run.organizationId),
+            eq(findings.assessmentId, run.assessmentId),
+          ),
+        )
+        .limit(100);
       const reportOutput = reportSchema.parse(
         (await completedOutput("report")) ??
           (await executeAgent(
             "report",
             run,
-            { ...base, prior: validation },
+            {
+              ...base,
+              prior: {
+                validation,
+                facts: { total: findingFacts.length, findings: findingFacts },
+              },
+            },
             reportConfig.model,
             reportConfig.provider,
             workerId,
@@ -406,7 +430,11 @@ async function runJob(jobId: string) {
       if (!(await verify())) throw new Error("Run cancelled or lease lost");
       const generated = await generateReportContent(
         `Assessment: ${run.objective}`,
-        [],
+        findingFacts.map((item) => ({
+          title: item.title,
+          severity: item.severity,
+          status: item.status,
+        })),
       );
       const content = `${generated.content}\n\n## ${run.mode === "technical" ? "Authorized technical summary" : "Evidence-only summary"}\n${reportOutput.summary}\n\n## Limitations\n${reportOutput.limitations.map((v) => `- ${v}`).join("\n")}\n\n## Recommendations\n${reportOutput.recommendations.map((v) => `- ${v}`).join("\n")}`;
       await database.transaction(async (tx) => {

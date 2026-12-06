@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   assessmentPlans,
@@ -8,11 +8,13 @@ import {
   assets,
   evidenceRecords,
   executionAuthorizations,
+  findingHistory,
   findings,
   jobs,
   toolRuns,
 } from "@/db/schema";
 import { hashPlan } from "@/lib/engine/store";
+import { findingFingerprint } from "@/lib/finding-policy";
 import { normalizeScope, resolveDestination } from "./network";
 import { registry, selectedTools } from "./registry";
 
@@ -271,29 +273,107 @@ export async function executeTechnical(
           >) {
             if (item.state === "observed" || item.state === "not_applicable")
               continue;
-            await tx
-              .insert(findings)
-              .values({
-                organizationId: run.organizationId,
-                ownerId: run.requestedBy,
-                assessmentId: run.assessmentId,
-                assetId: asset.id,
-                title: `${item.name}: ${item.state}`,
-                description: item.rationale,
-                severity: "Info",
-                confidence: "medium",
-                evidenceIds: [evidence.id],
-                origin: toolId,
-                recommendation: item.recommendation,
-                classification:
-                  item.state === "absent" ? "observation" : "hypothesis",
-                fingerprint: digest({
-                  runId: run.id,
-                  header: item.name,
-                  state: item.state,
-                }),
-              })
-              .onConflictDoNothing();
+            const title = `${item.name}: ${item.state}`;
+            const fingerprint = findingFingerprint({
+              organizationId: run.organizationId,
+              assetId: asset.id,
+              location: auth.scopeUrl,
+              ruleId: `header:${item.name}:${item.state}`,
+              context: "HEAD",
+            });
+            await tx.execute(
+              sql`SELECT pg_advisory_xact_lock(hashtext(${fingerprint}))`,
+            );
+            const [byFingerprint] = await tx
+              .select()
+              .from(findings)
+              .where(
+                and(
+                  eq(findings.organizationId, run.organizationId),
+                  eq(findings.fingerprint, fingerprint),
+                ),
+              )
+              .for("update")
+              .limit(1);
+            const [legacy] = byFingerprint
+              ? []
+              : await tx
+                  .select()
+                  .from(findings)
+                  .where(
+                    and(
+                      eq(findings.organizationId, run.organizationId),
+                      eq(findings.assetId, asset.id),
+                      eq(findings.origin, toolId),
+                      eq(findings.title, title),
+                      eq(findings.location, ""),
+                    ),
+                  )
+                  .for("update")
+                  .limit(1);
+            const existing = byFingerprint ?? legacy;
+            const [finding] = existing
+              ? await tx
+                  .update(findings)
+                  .set({
+                    assessmentId: run.assessmentId,
+                    runId: run.id,
+                    evidenceIds: [
+                      ...new Set([...existing.evidenceIds, evidence.id]),
+                    ],
+                    occurrenceCount: existing.occurrenceCount + 1,
+                    lastObservedAt: new Date(),
+                    updatedAt: new Date(),
+                    status:
+                      existing.status === "Resolved" ? "Open" : existing.status,
+                    fingerprint,
+                    location: auth.scopeUrl,
+                    ruleId: `header:${item.name}:${item.state}`,
+                    category: "HTTP Security Headers",
+                  })
+                  .where(eq(findings.id, existing.id))
+                  .returning()
+              : await tx
+                  .insert(findings)
+                  .values({
+                    organizationId: run.organizationId,
+                    ownerId: run.requestedBy,
+                    assessmentId: run.assessmentId,
+                    runId: run.id,
+                    assetId: asset.id,
+                    title,
+                    description: item.rationale,
+                    severity: "Informational",
+                    severityRationale:
+                      "Header observation from one authorized HEAD response; exploitability was not tested.",
+                    confidence: "Medium",
+                    evidenceIds: [evidence.id],
+                    origin: toolId,
+                    recommendation: item.recommendation,
+                    classification:
+                      item.state === "absent" ? "Observation" : "Hypothesis",
+                    fingerprint,
+                    location: auth.scopeUrl,
+                    ruleId: `header:${item.name}:${item.state}`,
+                    category: "HTTP Security Headers",
+                    impact:
+                      "Potential hardening gap; no demonstrated exploitability",
+                  })
+                  .returning();
+            await tx.insert(findingHistory).values({
+              organizationId: run.organizationId,
+              findingId: finding.id,
+              actorId: null,
+              runId: run.id,
+              event: existing
+                ? existing.status === "Resolved"
+                  ? "reopened"
+                  : "recurring_observation"
+                : "observed",
+              fromValue: existing?.status ?? null,
+              toValue: finding.status,
+              reason: `Evidence ${evidence.id} collected by ${toolId}`,
+            });
           }
       });
       if (toolId === "web.http_metadata") prior = parsed;

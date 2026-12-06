@@ -14,7 +14,7 @@ const schemas = {
     title: z.string().trim().min(1).max(300),
     assetId: z.uuid(),
     assessmentId: z.uuid().optional(),
-    severity: z.enum(["Critical", "High", "Medium", "Low"]),
+    severity: z.enum(["Critical", "High", "Medium", "Low", "Informational"]),
     evidence: z.string().max(10000).optional(),
   }),
   reports: z.object({
@@ -184,10 +184,24 @@ export async function POST(request: Request, { params }: Params) {
         .insert(tables.findings)
         .values({
           ...parsed.data,
+          description: parsed.data.evidence ?? "Manual observation",
+          severityRationale:
+            "Severity selected by the author; technical verification pending.",
+          classification: "Observation",
+          reviewState: "Pending Review",
+          confidence: "Low",
           organizationId: context.organizationId,
           ownerId: context.userId,
         })
         .returning();
+      await tx.insert(tables.findingHistory).values({
+        organizationId: context.organizationId,
+        findingId: created.id,
+        actorId: context.userId,
+        event: "created",
+        toValue: "Open",
+        reason: "Manual observation",
+      });
       await tx.insert(tables.auditEvents).values({
         organizationId: context.organizationId,
         userId: context.userId,

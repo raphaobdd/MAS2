@@ -25,3 +25,9 @@ Implementada para laboratório local: registro central de ferramentas, autoriza�
 O adaptador de análise passiva ZAP está registrado como indisponível, pois não há runtime isolado. Chamadas a alvos públicos permanecem desativadas por padrão. A validação da etapa usa apenas fixture HTTPS local com certificado temporário e dados sintéticos. Nenhuma varredura ativa ou chamada paga foi executada.
 
 Pendente para operação fora do laboratório: autorização específica para alvos, revisão da política de rede pública e ambiente ZAP isolado. Essas condições não são necessárias para o fluxo local autorizado.
+
+## MAS2-005 — Findings, Risk Management & Professional Reports
+
+Implementada localmente: Findings Center com busca, filtros, paginação, CSV e detalhes; ciclo de revisão, resolução, responsável, justificativas e histórico; consolidação de observações técnicas recorrentes entre execuções; Evidence Explorer com proveniência e verificação de integridade; dashboard de risco com dados persistidos; versões imutáveis de relatórios executivos e técnicos em JSON/PDF. O Report Agent usa fatos estruturados, e as telas novas têm textos em português e inglês.
+
+A homologação usa organizações, achados e fixture HTTPS sintéticos no PostgreSQL de desenvolvimento. O teste `test:findings` cobre recorrência, resolução e reaparecimento, permissões, isolamento, integridade, versões e exports. Exemplos PDF e capturas de interface estão no repositório. O hash de evidência detecta mudanças de conteúdo no banco; a resolução declarada não comprova correção técnica. Chamadas externas de IA e operações em alvos públicos continuam condicionadas à autorização específica já definida na etapa anterior.
