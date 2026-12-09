@@ -110,13 +110,25 @@ function managedAlive(entry) {
       processArgs(entry.pid).toLowerCase().includes(entry.marker.toLowerCase()),
   );
 }
+function processAlive(pid) {
+  if (!Number.isSafeInteger(pid) || pid < 1) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
 function workerPulse(name, entry) {
   const beat = readJson(path.join(runtime, `${name}-heartbeat.json`));
+  const last = new Date(beat?.at).getTime();
   return {
     online:
-      managedAlive(entry) &&
-      Boolean(beat?.pid && processArgs(beat.pid).includes(entry.marker)) &&
-      Date.now() - new Date(beat.at).getTime() < 15000,
+      Boolean(entry?.pid && processAlive(entry.pid)) &&
+      Boolean(beat?.pid && processAlive(beat.pid)) &&
+      Number.isFinite(last) &&
+      last >= new Date(entry.startedAt).getTime() &&
+      Date.now() - last < 15000,
     lastHeartbeat: beat?.at ?? null,
   };
 }
