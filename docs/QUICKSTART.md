@@ -1,0 +1,48 @@
+# Guia rápido — MVP local
+
+Requisitos: Node.js 24, pnpm via Corepack, dependências instaladas e o PostgreSQL 17 portátil do projeto em `.local/postgresql-17` com dados em `.local/pgdata`. O gerenciador não baixa programas nem instala serviços do Windows.
+
+```powershell
+corepack pnpm install
+corepack pnpm mas:setup
+corepack pnpm build
+corepack pnpm mas:start
+corepack pnpm mas:status
+```
+
+Se `.env.local` não existir, `mas:setup` cria o arquivo com segredo aleatório e pede que você configure `DATABASE_URL`. Execute `mas:setup` novamente após preencher a URL do PostgreSQL portátil. O setup aplica migrations somente ao banco local verificado em `127.0.0.1:55432`; faça backup antes de migrar dados importantes. `mas:start` requer build pronto, verifica banco e migrations e inicia aplicação e workers em loopback. Acesse **http://localhost:3000**. `mas:stop` encerra apenas processos registrados pelo gerenciador. O PostgreSQL que já estava ativo antes do start permanece ativo.
+
+```powershell
+corepack pnpm mas:logs             # últimos registros sanitizados
+corepack pnpm mas:logs engine      # app, engine, reports, postgres ou lab
+corepack pnpm lab:start
+corepack pnpm lab:stop
+corepack pnpm mas:stop
+```
+
+O laboratório usa `https://localhost:64134` com certificado temporário fora do repositório. Cadastre como **Web Application** o endereço exato `https://localhost:64134/headers-missing`. Também há `/healthy` e `/headers-weak`. Crie uma avaliação técnica para o mesmo endereço, selecione HTTP metadata, Security headers e TLS inspection, declare sua autorização para o laboratório, solicite o plano e aprove a versão como OWNER ou ADMIN. O laboratório não aprova execuções automaticamente. Acompanhe **AI Agents**, consulte **Evidence** e **Findings**, depois gere relatórios em **Reports** e exporte PDF/JSON; Findings oferece CSV. Use `lab:stop` ao terminar. O laboratório fica restrito a loopback e mantém validação TLS.
+
+O modo **DEMO** apresenta dados fictícios e não exige banco. O modo **LAB** usa autenticação, PostgreSQL, Mock Provider, ferramentas locais e dados persistidos. Operações em alvos externos, OpenAI real, ZAP e conectores externos permanecem desativados por padrão. LAB não equivale a produção comercial.
+
+**Diagnóstico de IA:** Settings informa se há chave OpenAI no servidor e se a execução externa está liberada, sem revelar a chave. Um futuro teste pago requer autorização específica, dados exclusivamente sintéticos, modelo e teto financeiro definidos antes da execução. O motor limita a saída a 1.000 tokens por agente e o texto de entrada a 30.000 caracteres; não há controle monetário automático. A integração OpenAI real ainda não foi homologada. ZAP continua indisponível sem runtime isolado e não apresenta resultados simulados como reais.
+
+## Backup local
+
+Com o PostgreSQL portátil disponível, salve um dump em `.local/backups`, que está fora do Git. Use o usuário, host, porta e banco de sua `DATABASE_URL` com `pg_dump` do mesmo PostgreSQL. Evite incluir senha na linha de comando; use `PGPASSWORD` somente no processo local e limpe a variável depois. Exemplo, substituindo os valores pelos da sua instalação:
+
+```powershell
+New-Item -ItemType Directory -Force .local/backups
+$env:PGPASSWORD = '<senha local>'
+.local/postgresql-17/pgsql/bin/pg_dump.exe -h 127.0.0.1 -p 55432 -U mas2dev -d mas_v2 -Fc -f .local/backups/mas2.dump
+Remove-Item Env:PGPASSWORD
+```
+
+Para restaurar, crie **um banco novo e vazio** com `createdb`, execute `pg_restore --no-owner --no-privileges -d <banco_novo> .local/backups/mas2.dump`, confira tabelas e dados com `psql`, e só então ajuste manualmente a URL de uma instância de teste. Nunca restaure sobre o banco em uso. Dumps, certificados, logs e `.env.local` permanecem locais.
+
+## Homologação local de 06 e 08/12/2026
+
+`mas:setup`, `mas:start`, `mas:status`, `mas:logs`, `lab:start`, `lab:stop` e `mas:stop` foram executados. O fluxo sintético gerenciado criou conta, organização, ativo, plano aprovado, avaliação completa com quatro agentes Mock, três ferramentas, três evidências, seis achados, revisão de achado, relatórios executivo e técnico e exports PDF/JSON/CSV. Persistência foi confirmada após reinício. As rotas HTML autenticadas de Overview, Assets, Assessments, AI Agents, Findings, Evidence, Reports, Settings e Organizations retornaram conteúdo. O navegador confirmou visualmente [Overview](../screenshots/mas2-006-overview.png), [Settings](../screenshots/mas2-006-settings.png), [Reports](../screenshots/mas2-006-reports.png) e [Settings em 390 px](../screenshots/mas2-006-settings-mobile.png). As páginas dos PDFs [executivo](../screenshots/mas2-006-executive-page2.png) e [técnico](../screenshots/mas2-006-technical-page2.png) também foram inspecionadas.
+
+Lint passou com cinco avisos preexistentes; typecheck, nove testes unitários, build e `test:integration`, `test:engine`, `test:security`, `test:findings` passaram. O dump local de 372.197 bytes foi restaurado em banco descartável, conferido e o banco de teste foi removido. O backup permanece em `.local/backups` e não entra no Git.
+
+Medições pontuais de processos no Windows, com PostgreSQL já ativo antes do MAS: parado, 91,5 MB de RAM do PostgreSQL; iniciado e ocioso, 359,5 MB dos processos Node do MAS mais 265,3 MB do PostgreSQL, total 624,8 MB e CPU próxima de 0% em um intervalo de 2 segundos; durante avaliação sintética, pico amostrado de 747,4 MB e média aproximada de 18,6% de um núcleo em 9 segundos. O start gerenciado aquecido observado levou 8,6 segundos; em 08/12 um início frio, após o PostgreSQL ter parado, levou cerca de 87 segundos e exigiu ampliar a janela de readiness. O fluxo completo de avaliação, revisão e exports levou 5,76 segundos. `.local` ocupava 1.706,5 MB e `.next` 809,9 MB. Essas são amostras da máquina de desenvolvimento, não limites garantidos.

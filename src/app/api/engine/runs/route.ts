@@ -9,7 +9,7 @@ import {
   evidenceRecords,
   executionEvents,
 } from "@/db/schema";
-import { activeContext, authorize, badRequest } from "@/lib/api";
+import { activeContext, authorize, badRequest, parseJsonBody } from "@/lib/api";
 import { limits } from "@/lib/engine/definitions";
 import { normalizeScope } from "@/lib/security/network";
 import { selectedTools } from "@/lib/security/registry";
@@ -58,7 +58,7 @@ export async function POST(request: Request) {
   if (context instanceof Response) return context;
   let body: unknown;
   try {
-    body = await request.json();
+    body = await parseJsonBody(request);
   } catch {
     return badRequest("Invalid JSON");
   }

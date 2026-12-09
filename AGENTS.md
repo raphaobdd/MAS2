@@ -13,3 +13,5 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Para cada entrega solicitada e autorizada do MAS2: implementar, validar, atualizar a documentação relevante, criar um commit descritivo e fazer push para a branch de trabalho autorizada. Antes do push, conferir o estado do Git, o diff, os testes e a ausência de segredos ou dados locais no commit. Preservar alterações remotas e não usar force push.
 
 Esta autorização não inclui scanners, operações externas de segurança, serviços pagos ou mudanças na infraestrutura do sistema operacional. Essas ações exigem autorização específica.
+
+Para a MAS2-006 e entregas locais seguintes, preservar o perfil PostgreSQL portátil em `.local`, validar start/stop somente sobre processos gerenciados e registrar medições e testes efetivamente executados. Não confundir o laboratório sintético com operação externa ou prontidão comercial.

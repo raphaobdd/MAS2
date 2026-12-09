@@ -18,7 +18,14 @@
     "db:migrate": "drizzle-kit migrate",
     "worker": "tsx scripts/worker.ts",
     "engine:worker": "tsx scripts/engine-worker.ts",
-    "connector:worker": "tsx scripts/connector-worker.ts"
+    "connector:worker": "tsx scripts/connector-worker.ts",
+    "mas:setup": "node scripts/mas-local.mjs setup",
+    "mas:start": "node scripts/mas-local.mjs start",
+    "mas:stop": "node scripts/mas-local.mjs stop",
+    "mas:status": "node scripts/mas-local.mjs status",
+    "mas:logs": "node scripts/mas-local.mjs logs",
+    "lab:start": "node scripts/mas-local.mjs lab-start",
+    "lab:stop": "node scripts/mas-local.mjs lab-stop"
   },
   "dependencies": {
     "@ai-sdk/openai": "^4.0.128",

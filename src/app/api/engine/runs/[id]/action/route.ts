@@ -14,7 +14,7 @@ import {
   memberships,
   planApprovals,
 } from "@/db/schema";
-import { authorize, badRequest } from "@/lib/api";
+import { authorize, badRequest, parseJsonBody } from "@/lib/api";
 import { canTransition, type RunState } from "@/lib/engine/definitions";
 import { hashPlan } from "@/lib/engine/store";
 import { can, type Role } from "@/lib/permissions";
@@ -32,7 +32,7 @@ export async function POST(
 ) {
   let body: unknown;
   try {
-    body = await request.json();
+    body = await parseJsonBody(request);
   } catch {
     return badRequest("Invalid JSON");
   }

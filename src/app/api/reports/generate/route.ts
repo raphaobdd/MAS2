@@ -14,7 +14,7 @@ import {
   reportVersions,
   toolRuns,
 } from "@/db/schema";
-import { authorize, badRequest } from "@/lib/api";
+import { authorize, badRequest, parseJsonBody } from "@/lib/api";
 import { hashPlan } from "@/lib/engine/store";
 import { type ReportSnapshot, reportText } from "@/lib/reporting";
 
@@ -29,7 +29,7 @@ export async function POST(request: Request) {
   if (context instanceof Response) return context;
   let body: unknown;
   try {
-    body = await request.json();
+    body = await parseJsonBody(request);
   } catch {
     return badRequest("Invalid JSON");
   }

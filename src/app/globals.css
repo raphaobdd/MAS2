@@ -1344,6 +1344,17 @@ a {
 .engine-card {
   padding: 24px;
 }
+.engine-settings-config {
+  grid-column: 1 / -1;
+}
+.operational-health p {
+  font-size: 13px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.operational-next-step {
+  margin-bottom: 18px;
+}
 .engine-agent-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1732,6 +1743,24 @@ a {
   }
   .risk-row {
     grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 420px) {
+  .topbar {
+    padding: 0 10px;
+    gap: 6px;
+  }
+  .top-actions {
+    min-width: 0;
+    gap: 0;
+  }
+  .org-switcher select {
+    max-width: 105px;
+    min-width: 0;
+  }
+  .org-switcher a,
+  .top-actions .user-button {
+    display: none;
   }
 }
 .engine-actions {

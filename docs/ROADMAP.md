@@ -31,3 +31,9 @@ Pendente para operação fora do laboratório: autorização específica para al
 Implementada localmente: Findings Center com busca, filtros, paginação, CSV e detalhes; ciclo de revisão, resolução, responsável, justificativas e histórico; consolidação de observações técnicas recorrentes entre execuções; Evidence Explorer com proveniência e verificação de integridade; dashboard de risco com dados persistidos; versões imutáveis de relatórios executivos e técnicos em JSON/PDF. O Report Agent usa fatos estruturados, e as telas novas têm textos em português e inglês.
 
 A homologação usa organizações, achados e fixture HTTPS sintéticos no PostgreSQL de desenvolvimento. O teste `test:findings` cobre recorrência, resolução e reaparecimento, permissões, isolamento, integridade, versões e exports. Exemplos PDF e capturas de interface estão no repositório. O hash de evidência detecta mudanças de conteúdo no banco; a resolução declarada não comprova correção técnica. Chamadas externas de IA e operações em alvos públicos continuam condicionadas à autorização específica já definida na etapa anterior.
+
+## MAS2-006 — MVP Release & Operational Readiness
+
+O MVP local inclui comandos de setup/start/stop/status/logs, laboratório HTTPS integrado, healthchecks separados e diagnóstico autenticado, orientação contextual no dashboard, métricas explícitas de resolução e guia de backup/recuperação. O foco é o uso com Mock Provider, PostgreSQL portátil e ferramentas locais autorizadas. A homologação e as medidas de recursos desta etapa estão registradas no [guia rápido](QUICKSTART.md).
+
+OpenAI real, ZAP, operação externa e prontidão comercial são condições distintas e ainda não homologadas. O laboratório não concede autorizações automaticamente.

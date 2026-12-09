@@ -2,6 +2,7 @@
 
 import { useLocale } from "next-intl";
 import { useEffect, useState } from "react";
+import { OperationalHealth } from "@/features/operational-health";
 
 type Agent = {
   id: string;
@@ -264,6 +265,7 @@ export function EngineConsole({
       )}
       {view === "settings" ? (
         <div className="engine-grid">
+          <OperationalHealth />
           <section className="panel engine-card">
             <h2>{pt ? "Estado dos provedores" : "Provider status"}</h2>
             <p>Mock: {pt ? "disponível" : "available"}</p>
@@ -291,7 +293,7 @@ export function EngineConsole({
                 : "Keys stay on the server; values are never sent to the browser."}
             </p>
           </section>
-          <section className="panel engine-card">
+          <section className="panel engine-card engine-settings-config">
             <h2>{pt ? "Configuração por agente" : "Agent configuration"}</h2>
             {agents.map((agent) => (
               <AgentConfig

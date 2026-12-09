@@ -8,7 +8,7 @@ import {
   findingHistory,
   findings,
 } from "@/db/schema";
-import { activeContext, authorize, badRequest } from "@/lib/api";
+import { activeContext, authorize, badRequest, parseJsonBody } from "@/lib/api";
 import { severities } from "@/lib/finding-policy";
 import { findingWhere } from "@/lib/finding-query";
 
@@ -95,7 +95,7 @@ export async function POST(request: Request) {
   if (context instanceof Response) return context;
   let body: unknown;
   try {
-    body = await request.json();
+    body = await parseJsonBody(request);
   } catch {
     return badRequest("Invalid JSON");
   }

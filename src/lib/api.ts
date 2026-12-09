@@ -77,3 +77,29 @@ export const unavailable = () =>
   Response.json({ error: "Database not configured" }, { status: 503 });
 export const badRequest = (error: string) =>
   Response.json({ error }, { status: 400 });
+
+export async function parseJsonBody(
+  request: Request,
+  maxBytes = 65536,
+): Promise<unknown> {
+  const length = Number(request.headers.get("content-length") ?? 0);
+  if (length > maxBytes) throw new Error("Request body too large");
+  if (!request.body) throw new Error("Request body is missing");
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > maxBytes) throw new Error("Request body too large");
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return JSON.parse(
+    new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks)),
+  );
+}

@@ -19,7 +19,7 @@ corepack pnpm db:migrate
 corepack pnpm dev
 ```
 
-Abra http://localhost:3000, cadastre-se, crie uma organização e registre um ativo. `GET /api/health` informa o modo. O cadastro público cria apenas uma conta sem acesso às organizações existentes; um convite válido vinculado ao email concede acesso.
+Abra http://localhost:3000, cadastre-se, crie uma organização e registre um ativo. `/api/health/live` informa liveness, `/api/health/ready` informa readiness; `/api/health` exige sessão e organização e apresenta estado operacional. O cadastro público cria apenas uma conta sem acesso às organizações existentes; um convite válido vinculado ao email concede acesso.
 
 Para produção local, use `corepack pnpm build` e `corepack pnpm start`. O worker de relatórios usa a mesma `DATABASE_URL`; execute `corepack pnpm worker` em outro terminal. A geração é determinística nesta etapa, mesmo que exista `OPENAI_API_KEY`.
 
@@ -94,3 +94,11 @@ corepack pnpm test:findings
 ```
 
 O teste cria organizações e dados sintéticos, usa apenas uma fixture HTTPS local e cobre recorrência, revisão, permissões, isolamento, integridade, versões e exports. Requer OpenSSL como `test:security`. Os dados sintéticos permanecem no banco de desenvolvimento até limpeza manual. Exemplos sintéticos: [PDF executivo](examples/mas2-005-executive.pdf) e [PDF técnico](examples/mas2-005-technical.pdf). Capturas: [Findings](screenshots/mas2-005-findings.png), [detalhe](screenshots/mas2-005-finding-detail.png), [Evidence](screenshots/mas2-005-evidence.png), [Reports](screenshots/mas2-005-reports.png) e [dashboard](screenshots/mas2-005-risk-analytics.png).
+
+## MVP local MAS2-006
+
+O [guia rápido](docs/QUICKSTART.md) descreve `mas:setup`, `mas:start`, `mas:stop`, `mas:status`, `mas:logs`, `lab:start`, `lab:stop`, o fluxo pela interface e backup local. O gerenciador usa o PostgreSQL portátil já existente, escuta somente em loopback, registra processos próprios e deixa o banco previamente ativo em funcionamento ao encerrar. O setup não instala binários e só aplica migrations no banco local verificado. O start requer `corepack pnpm build` e migrations atualizadas.
+
+O laboratório HTTPS fornece três rotas sintéticas com headers distintos e certificado temporário fora do repositório. Settings mostra banco, workers com heartbeat recente, tarefas, provedor e ferramentas. O dashboard orienta o próximo passo quando a organização ainda não tem ativos, avaliações ou relatórios. Relatórios agora distinguem Open, In Progress, Resolved e Risk Accepted; **não resolvidos = Open + In Progress**, com risco aceito apresentado separadamente. Snapshots anteriores permanecem preservados.
+
+OpenAI real não foi homologado nem acionado; Mock continua padrão. ZAP permanece indisponível sem runtime isolado. Operação externa e prontidão comercial exigem validação e autorização próprias.

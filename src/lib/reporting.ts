@@ -56,13 +56,41 @@ export function summary(snapshot: ReportSnapshot) {
   const confirmed = snapshot.findings.filter(
     (finding) => finding.reviewState === "Confirmed",
   ).length;
+  const byStatus = Object.fromEntries(
+    ["Open", "In Progress", "Resolved", "Risk Accepted"].map((status) => [
+      status,
+      snapshot.findings.filter((finding) => finding.status === status).length,
+    ]),
+  );
   return {
     total: snapshot.findings.length,
     bySeverity: counts,
     confirmed,
-    open: snapshot.findings.filter((finding) => finding.status === "Open")
-      .length,
+    byStatus,
+    open: byStatus.Open,
+    unresolved: byStatus.Open + byStatus["In Progress"],
   };
+}
+export function reportLabel(value: string, language: "pt-BR" | "en") {
+  if (language === "en") return value;
+  const labels: Record<string, string> = {
+    Critical: "Crítica",
+    High: "Alta",
+    Medium: "Média",
+    Low: "Baixa",
+    Informational: "Informativa",
+    Open: "Aberto",
+    "In Progress": "Em andamento",
+    Resolved: "Resolvido",
+    "Risk Accepted": "Risco aceito",
+    Confirmed: "Confirmado",
+    "Pending Review": "Revisão pendente",
+    "False Positive": "Falso positivo",
+    Observation: "Observação",
+    Hypothesis: "Hipótese",
+    "Not demonstrated": "Não demonstrado",
+  };
+  return labels[value] ?? value;
 }
 export function reportText(snapshot: ReportSnapshot) {
   const pt = snapshot.language === "pt-BR";
@@ -75,15 +103,15 @@ export function reportText(snapshot: ReportSnapshot) {
     `${pt ? "Escopo" : "Scope"}: ${snapshot.run?.scope ?? snapshot.asset.identifier}`,
     `${pt ? "Objetivo" : "Objective"}: ${snapshot.run?.objective ?? snapshot.assessment.name}`,
     `${pt ? "Período" : "Period"}: ${snapshot.run?.startedAt ?? snapshot.assessment.createdAt} — ${snapshot.run?.finishedAt ?? snapshot.generatedAt}`,
-    `${pt ? "Achados" : "Findings"}: ${metrics.total} | Critical ${metrics.bySeverity.Critical} | High ${metrics.bySeverity.High} | Medium ${metrics.bySeverity.Medium} | Low ${metrics.bySeverity.Low} | Informational ${metrics.bySeverity.Informational}`,
+    `${pt ? "Achados" : "Findings"}: ${metrics.total} | ${reportLabel("Critical", snapshot.language)} ${metrics.bySeverity.Critical} | ${reportLabel("High", snapshot.language)} ${metrics.bySeverity.High} | ${reportLabel("Medium", snapshot.language)} ${metrics.bySeverity.Medium} | ${reportLabel("Low", snapshot.language)} ${metrics.bySeverity.Low} | ${reportLabel("Informational", snapshot.language)} ${metrics.bySeverity.Informational}`,
     snapshot.run?.mockProvider
       ? "Provider: Mock — deterministic agent output; no paid AI was used."
       : "Provider: deterministic database snapshot.",
     "",
     `## ${pt ? "Resumo e prioridades" : "Summary and priorities"}`,
     pt
-      ? `${metrics.confirmed} achado(s) confirmado(s) por revisão humana; ${metrics.open} aberto(s). A priorização considera severidade e criticidade do ativo, sem alterar a severidade técnica.`
-      : `${metrics.confirmed} finding(s) confirmed by human review; ${metrics.open} open. Prioritization considers severity and asset criticality without changing technical severity.`,
+      ? `${metrics.confirmed} confirmado(s) por revisão humana. Estados: ${metrics.byStatus.Open} aberto(s), ${metrics.byStatus["In Progress"]} em andamento, ${metrics.byStatus.Resolved} resolvido(s), ${metrics.byStatus["Risk Accepted"]} com risco aceito. Não resolvidos = abertos + em andamento (${metrics.unresolved}). A priorização considera severidade e criticidade do ativo.`
+      : `${metrics.confirmed} confirmed by human review. States: ${metrics.byStatus.Open} open, ${metrics.byStatus["In Progress"]} in progress, ${metrics.byStatus.Resolved} resolved, ${metrics.byStatus["Risk Accepted"]} risk accepted. Unresolved = open + in progress (${metrics.unresolved}). Prioritization considers severity and asset criticality.`,
     "",
   ];
   if (snapshot.type === "Technical")
@@ -108,8 +136,8 @@ export function reportText(snapshot: ReportSnapshot) {
   for (const finding of snapshot.findings) {
     lines.push(
       `### ${finding.title}`,
-      `${pt ? "Severidade" : "Severity"}: ${finding.severity} | ${pt ? "Confiança" : "Confidence"}: ${finding.confidence} | ${pt ? "Classificação" : "Classification"}: ${finding.classification}`,
-      `${pt ? "Revisão" : "Review"}: ${finding.reviewState} | ${pt ? "Resolução" : "Resolution"}: ${finding.status}`,
+      `${pt ? "Severidade" : "Severity"}: ${reportLabel(finding.severity, snapshot.language)} | ${pt ? "Confiança" : "Confidence"}: ${finding.confidence} | ${pt ? "Classificação" : "Classification"}: ${reportLabel(finding.classification, snapshot.language)}`,
+      `${pt ? "Revisão" : "Review"}: ${reportLabel(finding.reviewState, snapshot.language)} | ${pt ? "Resolução" : "Resolution"}: ${reportLabel(finding.status, snapshot.language)}`,
       finding.description,
       `${pt ? "Justificativa" : "Rationale"}: ${finding.severityRationale}`,
       `${pt ? "Impacto potencial" : "Potential impact"}: ${finding.impact || (pt ? "Não demonstrado" : "Not demonstrated")}`,

@@ -9,7 +9,7 @@ import {
   findings,
   memberships,
 } from "@/db/schema";
-import { activeContext, authorize, badRequest } from "@/lib/api";
+import { activeContext, authorize, badRequest, parseJsonBody } from "@/lib/api";
 import {
   canResolve,
   canReview,
@@ -105,7 +105,7 @@ export async function PATCH(request: Request, { params }: Params) {
   if (!z.uuid().safeParse(id).success) return badRequest("Invalid id");
   let body: unknown;
   try {
-    body = await request.json();
+    body = await parseJsonBody(request);
   } catch {
     return badRequest("Invalid JSON");
   }

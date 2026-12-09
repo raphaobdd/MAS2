@@ -159,6 +159,46 @@ export function OperationalDashboard() {
         </div>
       ) : (
         <>
+          <section className="panel setting-panel operational-next-step">
+            <h2>{pt ? "Próximo passo" : "Next step"}</h2>
+            {data.assets === 0 ? (
+              <p>
+                {pt
+                  ? "Cadastre um ativo para iniciar uma avaliação."
+                  : "Register an asset to begin an assessment."}{" "}
+                <Link href="/assets">
+                  {pt ? "Abrir ativos" : "Open assets"} →
+                </Link>
+              </p>
+            ) : data.assessments === 0 ? (
+              <p>
+                {pt
+                  ? "Crie uma avaliação, revise o plano e solicite a aprovação."
+                  : "Create an assessment, review the plan and request approval."}{" "}
+                <Link href="/assessments">
+                  {pt ? "Abrir avaliações" : "Open assessments"} →
+                </Link>
+              </p>
+            ) : data.reports === 0 ? (
+              <p>
+                {pt
+                  ? "Acompanhe os agentes, revise as evidências e os achados, depois gere o relatório."
+                  : "Follow the agents, review evidence and findings, then generate a report."}{" "}
+                <Link href="/agents">
+                  {pt ? "Abrir agentes" : "Open agents"} →
+                </Link>
+              </p>
+            ) : (
+              <p>
+                {pt
+                  ? "Revise os achados e exporte os relatórios em PDF ou JSON."
+                  : "Review findings and export reports as PDF or JSON."}{" "}
+                <Link href="/reports">
+                  {pt ? "Abrir relatórios" : "Open reports"} →
+                </Link>
+              </p>
+            )}
+          </section>
           <section className="metrics">
             {metrics.map(({ label, value, icon: Icon, href }) => (
               <Link className="panel metric" href={href} key={label}>

@@ -600,6 +600,17 @@ export async function runOnce() {
 }
 async function main() {
   if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is required");
+  const { mkdirSync, writeFileSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const directory = join(process.cwd(), ".local", "runtime");
+  mkdirSync(directory, { recursive: true });
+  const pulse = () =>
+    writeFileSync(
+      join(directory, "engine-heartbeat.json"),
+      JSON.stringify({ pid: process.pid, at: new Date().toISOString() }),
+    );
+  pulse();
+  setInterval(pulse, 5000).unref();
   while (true) {
     if (!(await runOnce())) await sleep(2000);
   }

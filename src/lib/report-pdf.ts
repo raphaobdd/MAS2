@@ -1,5 +1,5 @@
 import PDFDocument from "pdfkit";
-import { type ReportSnapshot, summary } from "./reporting";
+import { type ReportSnapshot, reportLabel, summary } from "./reporting";
 
 const ink = "#17233A";
 const blue = "#376CDE";
@@ -175,18 +175,23 @@ export async function renderReportPdf(
       .fillColor(muted)
       .font("Helvetica")
       .fontSize(8)
-      .text(severity, x + 10, y + 35, { width: 80 });
+      .text(reportLabel(severity, snapshot.language), x + 10, y + 35, {
+        width: 80,
+      });
   });
   pdf.y = y + 75;
   pdf.x = 48;
   paragraph(
     pt
-      ? `${metrics.total} achado(s) no snapshot; ${metrics.confirmed} confirmado(s) por revisão humana; ${metrics.open} aberto(s). A ausência de um achado em nova avaliação não comprova correção.`
-      : `${metrics.total} finding(s) in this snapshot; ${metrics.confirmed} confirmed by human review; ${metrics.open} open. Absence in a later assessment does not prove remediation.`,
+      ? `${metrics.total} achado(s); ${metrics.confirmed} confirmado(s). Estados: ${metrics.byStatus.Open} abertos, ${metrics.byStatus["In Progress"]} em andamento, ${metrics.byStatus.Resolved} resolvidos, ${metrics.byStatus["Risk Accepted"]} com risco aceito. Não resolvidos = abertos + em andamento (${metrics.unresolved}). Ausência em nova avaliação não comprova correção.`
+      : `${metrics.total} findings; ${metrics.confirmed} confirmed. States: ${metrics.byStatus.Open} open, ${metrics.byStatus["In Progress"]} in progress, ${metrics.byStatus.Resolved} resolved, ${metrics.byStatus["Risk Accepted"]} risk accepted. Unresolved = open + in progress (${metrics.unresolved}). Absence in a later assessment does not prove remediation.`,
   );
   heading(pt ? "Prioridades" : "Priorities");
   for (const item of snapshot.findings
-    .filter((finding) => finding.status !== "Resolved")
+    .filter(
+      (finding) =>
+        finding.status === "Open" || finding.status === "In Progress",
+    )
     .slice(0, 8)) {
     if (pdf.y > 715) addPage();
     pdf.x = 48;
@@ -194,9 +199,14 @@ export async function renderReportPdf(
       .fillColor(severityColor[item.severity] ?? ink)
       .font("Helvetica-Bold")
       .fontSize(10)
-      .text(`${item.severity}  ${safe(item.title, 160)}`, 48, pdf.y, {
-        width: 495,
-      });
+      .text(
+        `${reportLabel(item.severity, snapshot.language)}  ${safe(item.title, 160)}`,
+        48,
+        pdf.y,
+        {
+          width: 495,
+        },
+      );
     pdf.moveDown(0.3);
   }
   if (snapshot.type === "Technical") {
@@ -225,14 +235,19 @@ export async function renderReportPdf(
       .fillColor(severityColor[finding.severity] ?? ink)
       .font("Helvetica-Bold")
       .fontSize(11)
-      .text(`${finding.severity}  ${safe(finding.title, 140)}`, 58, pdf.y + 5, {
-        width: 475,
-      });
+      .text(
+        `${reportLabel(finding.severity, snapshot.language)}  ${safe(finding.title, 140)}`,
+        58,
+        pdf.y + 5,
+        {
+          width: 475,
+        },
+      );
     pdf.y += 32;
     pdf.x = 48;
     line(
       pt ? "Classificação e revisão" : "Classification and review",
-      `${finding.classification} / ${finding.reviewState} / ${finding.status}`,
+      `${reportLabel(finding.classification, snapshot.language)} / ${reportLabel(finding.reviewState, snapshot.language)} / ${reportLabel(finding.status, snapshot.language)}`,
     );
     paragraph(finding.description);
     line(
@@ -242,7 +257,7 @@ export async function renderReportPdf(
     if (snapshot.type === "Technical") {
       line(
         pt ? "Impacto potencial" : "Potential impact",
-        finding.impact || "Not demonstrated",
+        finding.impact || reportLabel("Not demonstrated", snapshot.language),
       );
       line(
         pt ? "Evidências" : "Evidence",
