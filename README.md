@@ -101,4 +101,6 @@ O [guia rápido](docs/QUICKSTART.md) descreve `mas:setup`, `mas:start`, `mas:sto
 
 O laboratório HTTPS fornece três rotas sintéticas com headers distintos e certificado temporário fora do repositório. Settings mostra banco, workers com heartbeat recente, tarefas, provedor e ferramentas. O dashboard orienta o próximo passo quando a organização ainda não tem ativos, avaliações ou relatórios. Relatórios agora distinguem Open, In Progress, Resolved e Risk Accepted; **não resolvidos = Open + In Progress**, com risco aceito apresentado separadamente. Snapshots anteriores permanecem preservados.
 
+No Windows, o gerenciador inicia os workers diretamente com `node --import tsx` e compara o PID registrado ao heartbeat. Para falhas de partida, consulte `corepack pnpm mas:status`, `corepack pnpm mas:logs engine` e `corepack pnpm mas:logs reports`; o [guia rápido](docs/QUICKSTART.md) descreve o diagnóstico.
+
 OpenAI real não foi homologado nem acionado; Mock continua padrão. ZAP permanece indisponível sem runtime isolado. Operação externa e prontidão comercial exigem validação e autorização próprias.

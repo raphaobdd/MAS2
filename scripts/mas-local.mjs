@@ -1,6 +1,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import {
+  appendFileSync,
   closeSync,
   existsSync,
   mkdirSync,
@@ -83,13 +84,18 @@ function config() {
     );
   return env;
 }
-function processArgs(pid) {
-  if (!Number.isSafeInteger(pid) || pid < 1) return "";
+function processInfo(pid) {
+  if (!Number.isSafeInteger(pid) || pid < 1) return null;
   if (process.platform !== "win32") {
     try {
-      return readFileSync(`/proc/${pid}/cmdline`, "utf8").replaceAll("\0", " ");
+      return {
+        commandLine: readFileSync(`/proc/${pid}/cmdline`, "utf8").replaceAll(
+          "\0",
+          " ",
+        ),
+      };
     } catch {
-      return "";
+      return null;
     }
   }
   const ps = spawnSync(
@@ -97,17 +103,25 @@ function processArgs(pid) {
     [
       "-NoProfile",
       "-Command",
-      `(Get-CimInstance Win32_Process -Filter 'ProcessId = ${pid}').CommandLine`,
+      `$p=Get-CimInstance Win32_Process -Filter 'ProcessId = ${pid}'; if ($p) { [pscustomobject]@{commandLine=$p.CommandLine; createdAt=$p.CreationDate.ToUniversalTime().ToString('o')} | ConvertTo-Json -Compress }`,
     ],
     { encoding: "utf8", timeout: 8000 },
   );
-  return ps.status === 0 ? ps.stdout.trim() : "";
+  if (ps.status !== 0) return null;
+  try {
+    return JSON.parse(ps.stdout);
+  } catch {
+    return null;
+  }
 }
 function managedAlive(entry) {
+  if (!entry?.pid || !entry.marker || !entry.startedAt) return false;
+  const info = processInfo(entry.pid);
+  const delta = Date.parse(entry.startedAt) - Date.parse(info?.createdAt);
   return Boolean(
-    entry?.pid &&
-      entry?.marker &&
-      processArgs(entry.pid).toLowerCase().includes(entry.marker.toLowerCase()),
+    info?.commandLine?.toLowerCase().includes(entry.marker.toLowerCase()) &&
+      (process.platform !== "win32" ||
+        (Number.isFinite(delta) && delta >= -1000 && delta < 5000)),
   );
 }
 function processAlive(pid) {
@@ -119,18 +133,26 @@ function processAlive(pid) {
     return false;
   }
 }
-function workerPulse(name, entry) {
+function workerPulse(name, entry, verifyIdentity = false) {
   const beat = readJson(path.join(runtime, `${name}-heartbeat.json`));
   const last = new Date(beat?.at).getTime();
   return {
     online:
       Boolean(entry?.pid && processAlive(entry.pid)) &&
-      Boolean(beat?.pid && processAlive(beat.pid)) &&
+      beat?.pid === entry.pid &&
       Number.isFinite(last) &&
       last >= new Date(entry.startedAt).getTime() &&
-      Date.now() - last < 15000,
+      Date.now() - last < 15000 &&
+      (!verifyIdentity || managedAlive(entry)),
     lastHeartbeat: beat?.at ?? null,
   };
+}
+function workerFailure(name, entry) {
+  const beat = readJson(path.join(runtime, `${name}-heartbeat.json`));
+  const age = beat?.at
+    ? Math.round((Date.now() - Date.parse(beat.at)) / 1000)
+    : null;
+  return `${name}: launcher PID ${entry?.pid ?? "missing"}, launcher alive ${Boolean(entry?.pid && processAlive(entry.pid))}, heartbeat PID ${beat?.pid ?? "missing"}, heartbeat age ${age ?? "missing"}s`;
 }
 function stopManaged(entry) {
   if (!managedAlive(entry)) return false;
@@ -149,7 +171,12 @@ function stopManaged(entry) {
   return true;
 }
 function spawnManaged(name, args, env, marker) {
-  const fd = openSync(path.join(runtime, `${name}.log`), "a");
+  const logFile = path.join(runtime, `${name}.log`);
+  const fd = openSync(logFile, "a");
+  appendFileSync(
+    fd,
+    `\n[${new Date().toISOString()}] Starting ${name}; cwd=${root}; node=${process.execPath}; args=${args.join(" ")}\n`,
+  );
   const child = spawn(process.execPath, args, {
     cwd: root,
     env: { ...process.env, ...env },
@@ -159,8 +186,19 @@ function spawnManaged(name, args, env, marker) {
   });
   closeSync(fd);
   if (!child.pid) throw new Error(`Could not start ${name}`);
+  child.on("error", (error) => {
+    appendFileSync(
+      logFile,
+      `[${new Date().toISOString()}] Spawn error: ${error.message}\n`,
+    );
+  });
   child.unref();
   return { pid: child.pid, marker, startedAt: new Date().toISOString() };
+}
+function spawnWorker(name, script, env) {
+  rmSync(path.join(runtime, `${name}-heartbeat.json`), { force: true });
+  const workerPath = path.join(root, "scripts", script);
+  return spawnManaged(name, ["--import", "tsx", workerPath], env, workerPath);
 }
 function pgRunning() {
   if (!existsSync(pgCtl) || !existsSync(pgData)) return false;
@@ -268,6 +306,17 @@ async function portOccupied(port) {
     });
   });
 }
+async function appReady() {
+  try {
+    return (
+      await fetch("http://127.0.0.1:3000/api/health/ready", {
+        signal: AbortSignal.timeout(3000),
+      })
+    ).ok;
+  } catch {
+    return false;
+  }
+}
 async function setup() {
   if (!existsSync(nextBin) || !existsSync(tsxBin) || !existsSync(drizzleBin))
     throw new Error(
@@ -365,30 +414,14 @@ async function start() {
       env,
       nextBin,
     );
-    state.engine = spawnManaged(
+    state.engine = spawnWorker(
       "engine",
-      [tsxBin, path.join(root, "scripts", "engine-worker.ts")],
-      workerEnvironment(env),
       "engine-worker.ts",
+      workerEnvironment(env),
     );
-    state.reports = spawnManaged(
-      "reports",
-      [tsxBin, path.join(root, "scripts", "worker.ts")],
-      env,
-      "scripts\\worker.ts",
-    );
+    state.reports = spawnWorker("reports", "worker.ts", env);
     saveJson(statePath, state);
-    const ready = await waitUntil(async () => {
-      try {
-        return (
-          await fetch("http://127.0.0.1:3000/api/health/ready", {
-            signal: AbortSignal.timeout(1000),
-          })
-        ).ok;
-      } catch {
-        return false;
-      }
-    }, 90);
+    const ready = await waitUntil(appReady, 90);
     if (!ready)
       throw new Error("Application did not become ready; inspect mas:logs.");
     const workersReady = await waitUntil(
@@ -397,8 +430,18 @@ async function start() {
         workerPulse("reports", state.reports).online,
       10,
     );
-    if (!workersReady)
-      throw new Error("Workers did not become ready; inspect mas:logs.");
+    if (
+      !workersReady ||
+      !managedAlive(state.engine) ||
+      !managedAlive(state.reports)
+    )
+      throw new Error(
+        `Workers did not become ready. ${workerFailure("engine", state.engine)}; ${workerFailure("reports", state.reports)}. Inspect mas:logs engine and mas:logs reports.`,
+      );
+    if (!(await waitUntil(appReady, 5)))
+      throw new Error(
+        "Application readiness was lost after worker startup; inspect mas:logs app.",
+      );
     console.log("MAS local ready: http://localhost:3000");
     await status();
   } catch (error) {
@@ -431,16 +474,7 @@ async function status() {
       managedAlive(state?.[key]) ? "running" : "stopped",
     ]),
   );
-  let ready = false;
-  try {
-    ready = (
-      await fetch("http://127.0.0.1:3000/api/health/ready", {
-        signal: AbortSignal.timeout(1500),
-      })
-    ).ok;
-  } catch {
-    /* app offline */
-  }
+  const ready = online.app === "running" && (await waitUntil(appReady, 5));
   let tasks = null;
   if (env.DATABASE_URL && (await dbReady(env))) {
     const postgres = (await import("postgres")).default;
@@ -466,8 +500,8 @@ async function status() {
         readiness: ready,
         postgres: pgRunning() ? "running" : "stopped",
         postgresOwned: Boolean(state?.postgresManaged),
-        engineWorker: workerPulse("engine", state?.engine),
-        reportWorker: workerPulse("reports", state?.reports),
+        engineWorker: workerPulse("engine", state?.engine, true),
+        reportWorker: workerPulse("reports", state?.reports, true),
         tasks,
         lab: managedAlive(lab?.process) ? lab.origin : "stopped",
         provider:
@@ -634,15 +668,19 @@ async function restartEngineForLab() {
   const state = readJson(statePath);
   if (!managedAlive(state?.engine)) return;
   stopManaged(state.engine);
-  state.engine = spawnManaged(
+  state.engine = spawnWorker(
     "engine",
-    [tsxBin, path.join(root, "scripts", "engine-worker.ts")],
-    workerEnvironment(config()),
     "engine-worker.ts",
+    workerEnvironment(config()),
   );
   saveJson(statePath, state);
-  if (!(await waitUntil(() => workerPulse("engine", state.engine).online, 10)))
-    throw new Error("Engine worker did not become ready after lab change.");
+  if (
+    !(await waitUntil(() => workerPulse("engine", state.engine).online, 10)) ||
+    !managedAlive(state.engine)
+  )
+    throw new Error(
+      `Engine worker did not become ready after lab change. ${workerFailure("engine", state.engine)}. Inspect mas:logs engine.`,
+    );
 }
 async function labStop() {
   const lab = readJson(labPath);

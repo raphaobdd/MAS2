@@ -85,6 +85,7 @@ async function main() {
       JSON.stringify({ pid: process.pid, at: new Date().toISOString() }),
     );
   pulse();
+  console.info(`Report worker ready; pid=${process.pid}`);
   setInterval(pulse, 5000).unref();
   while (true) {
     if (!(await runOnce()))
