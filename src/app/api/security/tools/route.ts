@@ -8,6 +8,7 @@ import {
   toolRequirements,
   zapSoftwarePresent,
 } from "@/lib/security/tool-diagnostics";
+import { zapRuntimeStatus } from "@/lib/security/zap-runtime";
 
 export async function GET(request: Request) {
   const context = await activeContext(request);
@@ -63,6 +64,10 @@ export async function GET(request: Request) {
         available,
         softwareAvailable:
           id !== "web.passive_analysis" || zapSoftwarePresent(),
+        isolationVerified:
+          id === "web.passive_analysis" ? zapRuntimeStatus().isolation : null,
+        runtimeVersion:
+          id === "web.passive_analysis" && available ? "2.17.1" : null,
         operationalState: available
           ? "available_with_authorization"
           : "runtime_unavailable",
@@ -71,7 +76,7 @@ export async function GET(request: Request) {
         lastExecution: latest[id] ?? null,
         diagnosis: available
           ? "Built-in capability; execution requires approved scope."
-          : "ZAP runtime and isolation have not been validated.",
+          : zapRuntimeStatus().detail,
       }),
     ),
   );

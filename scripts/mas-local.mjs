@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import {
   appendFileSync,
   closeSync,
@@ -494,6 +494,46 @@ async function stop() {
   }
   rmSync(statePath);
 }
+function localZapStatus() {
+  if (
+    process.env.MAS2_ZAP_DISABLE === "true" ||
+    envValues().MAS2_ZAP_DISABLE === "true"
+  )
+    return "disabled";
+  const tools = path.join(root, ".local", "runtime-tools");
+  if (
+    !existsSync(path.join(tools, "java", "bin", "java")) ||
+    !existsSync(path.join(tools, "zap", "ZAP_2.17.1", "zap-2.17.1.jar")) ||
+    !existsSync(
+      path.join(tools, "zap", "ZAP_2.17.1", "plugin", "exim-beta-0.22.0.zap"),
+    )
+  )
+    return "unavailable";
+  const sha256 = (file) =>
+    createHash("sha256").update(readFileSync(file)).digest("hex");
+  if (
+    sha256(path.join(tools, "zap", "ZAP_2.17.1", "zap-2.17.1.jar")) !==
+      "6592d3a4fa08069326f2b3c79949bd8230e64c76b8ddaf3b4cbd9d4c3da8f267" ||
+    sha256(
+      path.join(tools, "zap", "ZAP_2.17.1", "plugin", "exim-beta-0.22.0.zap"),
+    ) !== "80ce526c6366f053c5428f663cfc6abdab313616475cdcf0b296e33fdb146f57"
+  )
+    return "integrity_failed";
+  const check = spawnSync(
+    "wsl.exe",
+    ["-u", "root", "--", "unshare", "--net", "--", "ip", "-o", "link", "show"],
+    {
+      encoding: "utf8",
+      timeout: 20_000,
+      windowsHide: true,
+    },
+  );
+  return check.status === 0 &&
+    /^[0-9]+: lo:/.test(check.stdout.trim()) &&
+    check.stdout.trim().split(/\r?\n/).length === 1
+    ? "available_on_demand"
+    : "isolation_unavailable";
+}
 async function status() {
   const state = readJson(statePath);
   const lab = readJson(labPath);
@@ -522,6 +562,7 @@ async function status() {
       await client.end({ timeout: 1 });
     }
   }
+  const zap = localZapStatus();
   console.log(
     JSON.stringify(
       {
@@ -542,8 +583,9 @@ async function status() {
           "web.http_metadata",
           "web.security_headers",
           "web.tls_inspection",
+          ...(zap === "available_on_demand" ? ["web.passive_analysis"] : []),
         ],
-        zap: "unavailable",
+        zap,
       },
       null,
       2,

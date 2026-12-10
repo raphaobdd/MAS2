@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { runIsolatedZap } from "./zap-runtime";
 
 const capturedResponse = z.object({
   status: z.number().int().min(100).max(599),
@@ -90,7 +91,7 @@ export function buildPassiveHar(raw: unknown, scopeUrl: string) {
 const passiveAlert = z.object({
   pluginId: z.string().max(30),
   alert: z.string().max(300),
-  riskcode: z.string().max(2),
+  riskcode: z.string().max(2).optional(),
   confidence: z.string().max(30).optional(),
   url: z.url(),
   evidence: z.string().max(500).optional(),
@@ -152,7 +153,19 @@ export function normalizePassiveAlerts(
 export async function executePassiveAnalysis(
   raw: unknown,
   scopeUrl: string,
-): Promise<never> {
-  buildPassiveCapture(raw, scopeUrl);
-  throw new Error("Isolated ZAP runtime unavailable");
+  signal?: AbortSignal,
+) {
+  const har = buildPassiveHar(raw, scopeUrl);
+  const result = await runIsolatedZap(har, signal);
+  return {
+    version: result.version,
+    metrics: result.metrics,
+    importedAt: new Date().toISOString(),
+    alerts: normalizePassiveAlerts(result.alerts, scopeUrl, result.version),
+    limitations: [
+      "One previously captured HEAD response",
+      "No replay or active scanning",
+      "Alert does not prove exploitation",
+    ],
+  };
 }

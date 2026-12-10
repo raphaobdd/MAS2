@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { type Destination, head, inspectTls } from "./network";
 import { executePassiveAnalysis } from "./zap-passive";
+import { zapRuntimeStatus } from "./zap-runtime";
 
 const headOutput = z.object({
   status: z.number(),
@@ -138,13 +139,41 @@ export const registry = {
     capability: "web.passive_analysis",
     assetTypes: ["web", "website", "url"],
     inputSchema: headOutput,
-    outputSchema: z.object({ alerts: z.array(z.unknown()) }),
+    outputSchema: z.object({
+      version: z.string(),
+      metrics: z.object({
+        startupMs: z.number().nonnegative(),
+        importMs: z.number().nonnegative(),
+        processingMs: z.number().nonnegative(),
+        totalMs: z.number().nonnegative(),
+      }),
+      importedAt: z.string(),
+      alerts: z
+        .array(
+          z.object({
+            tool: z.literal("web.passive_analysis"),
+            toolVersion: z.string(),
+            rule: z.string(),
+            title: z.string(),
+            scope: z.url(),
+            classification: z.literal("observation"),
+            references: z.array(z.url()),
+            evidence: z.array(z.string()),
+            occurrences: z.number().int().positive(),
+            limitation: z.string(),
+          }),
+        )
+        .max(100),
+      limitations: z.array(z.string()),
+    }),
     authorization: "Isolated ZAP runtime and approved capture",
-    timeoutMs: 10000,
+    timeoutMs: 100_000,
     maxRequests: 0,
-    available: false,
-    execute: async ({ destination, prior }: ToolContext) =>
-      executePassiveAnalysis(prior, destination.url.href),
+    get available() {
+      return zapRuntimeStatus().operational;
+    },
+    execute: async ({ destination, prior, signal }: ToolContext) =>
+      executePassiveAnalysis(prior, destination.url.href, signal),
   },
 } as const;
 export type ToolId = keyof typeof registry;

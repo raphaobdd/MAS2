@@ -11,6 +11,7 @@ import { db } from "../src/db";
 import {
   evidenceRecords,
   executionAuthorizations,
+  findings,
   toolRuns,
 } from "../src/db/schema";
 import { resolveDestination } from "../src/lib/security/network";
@@ -141,7 +142,7 @@ async function main() {
       observed.find((x) => x.name === "strict-transport-security")?.state,
       "absent",
     );
-    assert.equal(registry["web.passive_analysis"].available, false);
+    const zapAvailable = registry["web.passive_analysis"].available;
     const sanitized = buildPassiveCapture(
       {
         status: 200,
@@ -161,14 +162,15 @@ async function main() {
     assert.equal(sanitized.body, null);
     assert.equal(sanitized.replayAllowed, false);
     const labDestination = await resolveDestination(scope, scope);
-    await assert.rejects(
-      registry["web.passive_analysis"].execute({
-        destination: labDestination,
-        signal: AbortSignal.timeout(1000),
-        prior: { status: 200, headers: {}, durationMs: 1, redirect: null },
-      }),
-      /unavailable/,
-    );
+    if (!zapAvailable)
+      await assert.rejects(
+        registry["web.passive_analysis"].execute({
+          destination: labDestination,
+          signal: AbortSignal.timeout(1000),
+          prior: { status: 200, headers: {}, durationMs: 1, redirect: null },
+        }),
+        /unavailable/,
+      );
     const savedCa = process.env.SECURITY_LAB_CA_FILE;
     delete process.env.SECURITY_LAB_CA_FILE;
     await assert.rejects(
@@ -210,6 +212,19 @@ async function main() {
       { name: `Security Lab ${suffix}` },
       201,
     );
+    const toolsView = await expect(
+      client,
+      "/api/security/tools",
+      "GET",
+      undefined,
+      200,
+    );
+    const zapView = toolsView.find(
+      (tool: { id: string }) => tool.id === "web.passive_analysis",
+    );
+    assert.equal(typeof zapView.available, "boolean");
+    assert.equal(typeof zapView.isolationVerified, "boolean");
+    if (zapView.available) assert.equal(zapView.runtimeVersion, "2.17.1");
     const asset = await expect(
       client,
       "/api/assets",
@@ -237,7 +252,7 @@ async function main() {
         declaredAuthorization: true,
         evidence: [],
       },
-      400,
+      zapAvailable ? 201 : 400,
     );
     await expect(
       client,
@@ -269,6 +284,7 @@ async function main() {
           "web.http_metadata",
           "web.security_headers",
           "web.tls_inspection",
+          ...(zapAvailable ? ["web.passive_analysis"] : []),
         ],
         declaredAuthorization: true,
         requestedMaxRequests: 2,
@@ -305,6 +321,7 @@ async function main() {
       "web.http_metadata",
       "web.security_headers",
       "web.tls_inspection",
+      ...(zapAvailable ? ["web.passive_analysis"] : []),
     ]);
     await expect(
       client,
@@ -322,7 +339,7 @@ async function main() {
       200,
     );
     assert.equal(detail.run.status, "COMPLETED", JSON.stringify(detail.events));
-    assert.equal(detail.toolRuns.length, 3);
+    assert.equal(detail.toolRuns.length, zapAvailable ? 4 : 3);
     assert.ok(
       detail.toolRuns.every(
         (t: { status: string }) => t.status === "COMPLETED",
@@ -330,7 +347,16 @@ async function main() {
     );
     assert.equal(detail.authorization.requestsUsed, 2);
     assert.equal(requests, 2);
-    assert.equal(detail.evidence.length, 3);
+    assert.equal(detail.evidence.length, zapAvailable ? 4 : 3);
+    if (zapAvailable) {
+      const zapRun = detail.toolRuns.find(
+        (t: { toolId: string }) => t.toolId === "web.passive_analysis",
+      );
+      assert.equal(zapRun?.toolVersion, "2.17.1");
+      assert.ok(zapRun?.output?.alerts?.length > 0);
+      assert.ok(zapRun?.output?.metrics?.startupMs > 0);
+      assert.ok(zapRun?.output?.metrics?.processingMs >= 0);
+    }
     assert.ok(detail.report?.content);
     const stored = await db()
       .select()
@@ -349,6 +375,26 @@ async function main() {
           e.contentHash,
       ),
     );
+    if (zapAvailable) {
+      const zapEvidence = stored.find(
+        (row) => row.toolId === "web.passive_analysis",
+      );
+      assert.equal(zapEvidence?.toolVersion, "2.17.1");
+      const observations = await db()
+        .select()
+        .from(findings)
+        .where(
+          and(
+            eq(findings.organizationId, detail.run.organizationId),
+            eq(findings.runId, id),
+          ),
+        );
+      assert.ok(
+        observations.some(
+          (row) => zapEvidence && row.evidenceIds.includes(zapEvidence.id),
+        ),
+      );
+    }
     await expect(
       client,
       `/api/engine/runs/${id}/action`,
@@ -365,7 +411,7 @@ async function main() {
       .select()
       .from(toolRuns)
       .where(eq(toolRuns.runId, id));
-    assert.equal(rows.length, 3);
+    assert.equal(rows.length, zapAvailable ? 4 : 3);
     const expired = await expect(
       client,
       "/api/engine/runs",

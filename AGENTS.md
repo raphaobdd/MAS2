@@ -18,4 +18,4 @@ Para a MAS2-006 e entregas locais seguintes, preservar o perfil PostgreSQL port�
 
 Na MAS2-007, preservar a chave mestra local fora do Git e do banco; validar integrações reais de IA somente com autorização específica. Não apresentar resultados Mock como qualidade de modelos reais, nem valores de custo estimado como cobrança efetiva.
 
-Na MAS2-008, a política de IA por organização e o consentimento da avaliação não substituem o bloqueio emergencial global. Diagnósticos de ferramentas são locais e explícitos. Manter ZAP indisponível até validar runtime oficial, Java compatível e isolamento de rede; contratos sintéticos não equivalem a execução ZAP real.
+Na MAS2-008.1, ZAP passivo só pode executar com runtime oficial portátil, Java compatível e namespace WSL2 sem rota nem interface externa verificados no momento da operação. A autorização técnica continua ligada ao escopo exato e ao plano aprovado; alertas não comprovam exploração. Não executar scanners ativos, alvos externos ou Nuclei nesta entrega.

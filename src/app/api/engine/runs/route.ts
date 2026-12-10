@@ -12,7 +12,7 @@ import {
 import { activeContext, authorize, badRequest, parseJsonBody } from "@/lib/api";
 import { limits } from "@/lib/engine/definitions";
 import { normalizeScope } from "@/lib/security/network";
-import { selectedTools } from "@/lib/security/registry";
+import { registry, selectedTools } from "@/lib/security/registry";
 
 const creation = z
   .object({
@@ -21,7 +21,7 @@ const creation = z
     objective: z.string().trim().min(10).max(limits.maxObjectiveChars),
     mode: z.enum(["evidence_only", "technical"]).default("evidence_only"),
     scopeUrl: z.url().optional(),
-    requestedCapabilities: z.array(z.string()).max(3).default([]),
+    requestedCapabilities: z.array(z.string()).max(4).default([]),
     declaredAuthorization: z.boolean().default(false),
     requestedMaxRequests: z.number().int().min(1).max(2).default(2),
     evidence: z
@@ -78,7 +78,7 @@ export async function POST(request: Request) {
       )
         throw new Error("TLS requires HTTPS");
       if (
-        tools.filter((id) => id !== "web.security_headers").length >
+        tools.reduce((count, id) => count + registry[id].maxRequests, 0) >
         parsed.data.requestedMaxRequests
       )
         throw new Error("Request limit too low");

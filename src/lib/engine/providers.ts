@@ -58,7 +58,9 @@ function mockOutput(agent: AgentId, input: AgentInput): unknown {
                   ? "HTTP metadata"
                   : capability === "web.security_headers"
                     ? "Security header observations"
-                    : "TLS certificate metadata",
+                    : capability === "web.passive_analysis"
+                      ? "ZAP passive observations from recorded HEAD response"
+                      : "TLS certificate metadata",
               ),
             },
           }

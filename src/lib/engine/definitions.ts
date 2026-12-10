@@ -42,9 +42,9 @@ export const planSchema = z.object({
   technical: z
     .object({
       scope: z.url(),
-      capabilities: z.array(z.string()).max(3),
+      capabilities: z.array(z.string()).max(4),
       maxRequests: z.number().int().min(1).max(2),
-      expectedResults: z.array(z.string()).max(3),
+      expectedResults: z.array(z.string()).max(4),
     })
     .optional(),
   objectives: z.array(z.string().max(300)).min(1).max(5),
@@ -200,7 +200,7 @@ export const agentInputSchema = z
     assetName: z.string().min(1).max(200),
     mode: z.enum(["evidence_only", "technical"]).optional(),
     scopeUrl: z.url().nullable().optional(),
-    capabilities: z.array(z.string().max(80)).max(3).optional(),
+    capabilities: z.array(z.string().max(80)).max(4).optional(),
     maxRequests: z.number().int().min(1).max(2).optional(),
     evidence: z
       .array(

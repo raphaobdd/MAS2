@@ -231,7 +231,9 @@ async function runJob(jobId: string) {
                   : step,
               ),
               limitations: [
-                "Bounded authorized HEAD and TLS metadata only; no active scan, exploitation, or automatic redirect following.",
+                run.requestedCapabilities.includes("web.passive_analysis")
+                  ? "Bounded HEAD and TLS metadata plus passive analysis of the recorded HEAD response; no replay, active scan, exploitation, or automatic redirects."
+                  : "Bounded authorized HEAD and TLS metadata only; no active scan, exploitation, or automatic redirect following.",
               ],
               technical: {
                 scope: run.scopeUrl ?? "",
@@ -242,7 +244,9 @@ async function runJob(jobId: string) {
                     ? "HTTP metadata"
                     : capability === "web.security_headers"
                       ? "Security header observations"
-                      : "TLS certificate metadata",
+                      : capability === "web.passive_analysis"
+                        ? "ZAP passive observations from recorded HEAD response"
+                        : "TLS certificate metadata",
                 ),
               },
             }

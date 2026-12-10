@@ -22,7 +22,7 @@ Pendente para operação externa: autorização e teste controlado do provedor O
 
 Implementada para laboratório local: registro central de ferramentas, autorização técnica vinculada à organização, ativo, URL exata, plano, capacidades, prazo e limite de operações; execução HEAD, análise determinística de headers e inspeção TLS validada; evidências com proveniência e hash, observações em Findings e relatório pelo motor de quatro agentes. O worker usa fencing por época de lease, congela a configuração dos agentes e não repete tentativas técnicas incertas. Revogação e cancelamento impedem novas operações.
 
-O adaptador de análise passiva ZAP está registrado como indisponível, pois não há runtime isolado. Chamadas a alvos públicos permanecem desativadas por padrão. A validação da etapa usa apenas fixture HTTPS local com certificado temporário e dados sintéticos. Nenhuma varredura ativa ou chamada paga foi executada.
+Na conclusão da MAS2-004, o adaptador ZAP estava indisponível por falta de runtime isolado; a MAS2-008.1 concluiu a homologação passiva local. Chamadas a alvos públicos permanecem desativadas por padrão. A validação usa somente laboratório HTTPS local e dados sintéticos. Nenhuma varredura ativa ou chamada paga foi executada.
 
 Pendente para operação fora do laboratório: autorização específica para alvos, revisão da política de rede pública e ambiente ZAP isolado. Essas condições não são necessárias para o fluxo local autorizado.
 
@@ -48,4 +48,8 @@ Homologação feita com Mock e credenciais sintéticas, sem chamada a provedor r
 
 Implementação local: política de IA externa por organização e consentimento separado por avaliação, revogação e bloqueio emergencial; diagnóstico de conexão com limite de concorrência/frequência e vínculo à versão testada; plano Mock técnico contextualizado; saídas estruturadas e temperatura no AI SDK; distinção entre tokens desconhecidos e zero; catálogo e diagnóstico de ferramentas na interface; contratos HAR e normalização de alertas ZAP com dados sintéticos.
 
-ZAP **não está operacional** nesta máquina. Java 8 foi encontrado, mas não uma instalação do ZAP; a versão oficial compatível requer Java 17+ no Windows. A execução exige ainda isolamento de rede demonstrável. Não foram instalados dependências, iniciados processos ZAP nem produzidos alertas ZAP. A homologação passiva real permanece pendente dessas condições e de autorização específica. Nenhuma chamada paga de IA foi feita.
+Na conclusão da MAS2-008, ZAP ainda não estava operacional: havia apenas Java 8 e faltavam instalação ZAP e isolamento. A MAS2-008.1 supriu essas condições para o laboratório local. Nenhuma chamada paga de IA foi feita.
+
+## MAS2-008.1 — ZAP Runtime & Homologation
+
+Homologada no laboratório HTTPS local: ZAP 2.17.1 e Temurin JRE 21 portáteis, add-on Import/Export 0.22.0, namespace de rede WSL2 sem saída, execução sob demanda e importação HAR sem replay. O fluxo técnico Mock registrou quatro ferramentas, quatro evidências, alerta passivo real, correlação de achado e relatório técnico. O runtime falha fechado se software ou isolamento não estiverem disponíveis. Alvos externos, scanners ativos, IA paga e Nuclei permanecem fora do escopo.

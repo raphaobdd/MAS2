@@ -209,6 +209,10 @@ export async function executeTechnical(
       const started = Date.now();
       const output = await tool.execute({ destination, signal, prior });
       const parsed = tool.outputSchema.parse(output);
+      const actualVersion =
+        toolId === "web.passive_analysis"
+          ? (parsed as { version: string }).version
+          : tool.version;
       await database.transaction(async (tx) => {
         const [currentJob] = await tx
           .select()
@@ -244,6 +248,7 @@ export async function executeTechnical(
           .update(toolRuns)
           .set({
             status: "COMPLETED",
+            toolVersion: actualVersion,
             output: parsed,
             durationMs: Date.now() - started,
             finishedAt: new Date(),
@@ -260,14 +265,69 @@ export async function executeTechnical(
             source: "technical",
             content,
             toolId,
-            toolVersion: tool.version,
+            toolVersion: actualVersion,
             capability: tool.capability,
             target: auth.scopeUrl,
             provenance: "authorized_tool",
             contentHash: digest(parsed),
-            limitations: ["Single bounded operation; no active scanning"],
+            limitations:
+              toolId === "web.passive_analysis"
+                ? [
+                    "One previously captured HEAD response",
+                    "No replay or active scanning",
+                    "Alerts are observations, not verified exploitation",
+                  ]
+                : ["Single bounded operation; no active scanning"],
           })
           .returning();
+        if (toolId === "web.passive_analysis") {
+          const mappedRules: Record<string, string> = {
+            "10038": "content-security-policy",
+            "10035": "strict-transport-security",
+          };
+          const alerts = (parsed as { alerts: { rule: string }[] }).alerts;
+          for (const alert of alerts) {
+            const header = mappedRules[alert.rule];
+            if (!header) continue;
+            const fingerprint = findingFingerprint({
+              organizationId: run.organizationId,
+              assetId: asset.id,
+              location: auth.scopeUrl,
+              ruleId: `header:${header}:absent`,
+              context: "HEAD",
+            });
+            const [existing] = await tx
+              .select()
+              .from(findings)
+              .where(
+                and(
+                  eq(findings.organizationId, run.organizationId),
+                  eq(findings.fingerprint, fingerprint),
+                ),
+              )
+              .for("update")
+              .limit(1);
+            if (!existing || existing.evidenceIds.includes(evidence.id))
+              continue;
+            await tx
+              .update(findings)
+              .set({
+                evidenceIds: [...existing.evidenceIds, evidence.id],
+                updatedAt: new Date(),
+              })
+              .where(eq(findings.id, existing.id));
+            await tx.insert(findingHistory).values({
+              organizationId: run.organizationId,
+              findingId: existing.id,
+              actorId: null,
+              runId: run.id,
+              event: "corroborated_observation",
+              fromValue: existing.status,
+              toValue: existing.status,
+              reason: `Passive ZAP evidence ${evidence.id} correlated with HEAD observation`,
+            });
+          }
+        }
         if (toolId === "web.security_headers")
           for (const item of parsed as ReturnType<
             typeof import("./registry").analyzeHeaders

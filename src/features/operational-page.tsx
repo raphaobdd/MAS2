@@ -98,6 +98,9 @@ export function OperationalPage({ kind }: { kind: Kind }) {
       category: string;
       capability: string;
       operationalState: string;
+      softwareAvailable: boolean;
+      isolationVerified: boolean | null;
+      runtimeVersion: string | null;
       requirements: string[];
       limitations: string;
       lastExecution: {
@@ -259,6 +262,22 @@ export function OperationalPage({ kind }: { kind: Kind }) {
                   {tool.name} · {tool.id} · v{tool.version}
                 </strong>
                 <p>{tool.description}</p>
+                {tool.id === "web.passive_analysis" && (
+                  <p>
+                    Runtime:{" "}
+                    {tool.softwareAvailable
+                      ? `ZAP ${tool.runtimeVersion ?? "detected"}`
+                      : "not detected"}{" "}
+                    · {pt ? "Isolamento" : "Isolation"}:{" "}
+                    {tool.isolationVerified
+                      ? pt
+                        ? "verificado"
+                        : "verified"
+                      : pt
+                        ? "indisponível"
+                        : "unavailable"}
+                  </p>
+                )}
                 <p>
                   {pt ? "Categoria" : "Category"}: {tool.category} ·{" "}
                   {pt ? "Capacidade" : "Capability"}: {tool.capability} ·{" "}
