@@ -19,6 +19,7 @@ import {
 } from "@/db/schema";
 import { defaultLimits, limitsSchema } from "@/lib/ai-config";
 import { decryptCredential } from "@/lib/ai-credentials";
+import { ensureExternalAiAllowed } from "@/lib/ai-policy";
 import { generateReportContent } from "@/lib/report-orchestrator";
 import {
   type AgentId,
@@ -250,6 +251,7 @@ export async function executeAgent(
     throw new Error("Agent call or attempt limit reached");
   let apiKey: string | undefined;
   if (providerKind !== "mock") {
+    await ensureExternalAiAllowed(run, providerKind, input);
     const [configuration] = await database
       .select()
       .from(aiProviderConfigs)
@@ -302,6 +304,8 @@ export async function executeAgent(
     return created;
   });
   try {
+    if (providerKind !== "mock")
+      await ensureExternalAiAllowed(run, providerKind, input, true);
     const timeout = AbortSignal.timeout(options.timeoutMs);
     const combined = AbortSignal.any([signal, timeout]);
     const result = await provider.run(

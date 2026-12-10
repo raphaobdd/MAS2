@@ -94,6 +94,7 @@ export function AiProviderCenter({ canManage }: { canManage: boolean }) {
   }
   return (
     <section className="panel engine-card ai-provider-center">
+      <AiExecutionPolicy canManage={canManage} pt={pt} />
       <h2>{pt ? "Central de provedores de IA" : "AI provider center"}</h2>
       <p>
         {pt
@@ -122,6 +123,175 @@ export function AiProviderCenter({ canManage }: { canManage: boolean }) {
         ))}
       </div>
     </section>
+  );
+}
+
+function AiExecutionPolicy({
+  canManage,
+  pt,
+}: {
+  canManage: boolean;
+  pt: boolean;
+}) {
+  const [enabled, setEnabled] = useState(false);
+  const [allowedProviders, setAllowedProviders] = useState<Provider[]>([]);
+  const [dataCategories, setDataCategories] = useState<string[]>([
+    "objective",
+    "asset_name",
+  ]);
+  const [maxCallsPerRun, setMaxCallsPerRun] = useState(4);
+  const [confirmed, setConfirmed] = useState(false);
+  const [globalAllowed, setGlobalAllowed] = useState(false);
+  const [message, setMessage] = useState("");
+  useEffect(() => {
+    fetch("/api/engine/policy")
+      .then((response) => response.json())
+      .then((value) => {
+        setEnabled(value.enabled ?? false);
+        setAllowedProviders(value.allowedProviders ?? []);
+        setDataCategories(value.dataCategories ?? ["objective", "asset_name"]);
+        setMaxCallsPerRun(value.maxCallsPerRun ?? 4);
+        setGlobalAllowed(value.globalAllowed ?? false);
+      })
+      .catch(() =>
+        setMessage(pt ? "Política indisponível." : "Policy unavailable."),
+      );
+  }, [pt]);
+  async function save(nextEnabled: boolean) {
+    const response = await fetch("/api/engine/policy", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        enabled: nextEnabled,
+        allowedProviders,
+        dataCategories,
+        maxCallsPerRun,
+        ...(nextEnabled ? { confirmTransmissionAndCharges: confirmed } : {}),
+      }),
+    });
+    const result = await response.json();
+    if (response.ok) {
+      setEnabled(nextEnabled);
+      setConfirmed(false);
+      setMessage(pt ? "Política atualizada." : "Policy updated.");
+    } else setMessage(result.error ?? "Request failed");
+  }
+  return (
+    <div className="engine-card ai-policy-card">
+      <h2>{pt ? "Política de IA externa" : "External AI policy"}</h2>
+      <p>
+        {pt
+          ? "A autorização da organização não substitui a confirmação de cada avaliação. O bloqueio emergencial do servidor prevalece."
+          : "Organization authorization does not replace consent for each assessment. The server emergency lock takes precedence."}
+      </p>
+      <p>
+        {pt ? "Estado" : "Status"}:{" "}
+        {enabled
+          ? pt
+            ? "habilitada"
+            : "enabled"
+          : pt
+            ? "desabilitada"
+            : "disabled"}{" "}
+        ·{" "}
+        {globalAllowed
+          ? pt
+            ? "servidor permite"
+            : "server permits"
+          : pt
+            ? "bloqueio global ativo"
+            : "global lock active"}
+      </p>
+      <fieldset disabled={!canManage}>
+        <legend>{pt ? "Provedores autorizados" : "Allowed providers"}</legend>
+        {providers.map((provider) => (
+          <label key={provider.id}>
+            <input
+              type="checkbox"
+              checked={allowedProviders.includes(provider.id)}
+              onChange={(event) =>
+                setAllowedProviders((current) =>
+                  event.target.checked
+                    ? [...current, provider.id]
+                    : current.filter((item) => item !== provider.id),
+                )
+              }
+            />{" "}
+            {provider.name}
+          </label>
+        ))}
+      </fieldset>
+      <fieldset disabled={!canManage}>
+        <legend>
+          {pt ? "Categorias de dados permitidas" : "Allowed data categories"}
+        </legend>
+        {(
+          [
+            "objective",
+            "asset_name",
+            "supplied_evidence",
+            "technical_evidence",
+            "agent_results",
+          ] as const
+        ).map((category) => (
+          <label key={category}>
+            <input
+              type="checkbox"
+              checked={dataCategories.includes(category)}
+              onChange={(event) =>
+                setDataCategories((current) =>
+                  event.target.checked
+                    ? [...current, category]
+                    : current.filter((item) => item !== category),
+                )
+              }
+            />{" "}
+            {category}
+          </label>
+        ))}
+      </fieldset>
+      <label>
+        {pt
+          ? "Máximo de chamadas por avaliação"
+          : "Maximum calls per assessment"}
+        <input
+          type="number"
+          min="1"
+          max="16"
+          value={maxCallsPerRun}
+          disabled={!canManage}
+          onChange={(event) => setMaxCallsPerRun(Number(event.target.value))}
+        />
+      </label>
+      <label>
+        <input
+          type="checkbox"
+          checked={confirmed}
+          disabled={!canManage}
+          onChange={(event) => setConfirmed(event.target.checked)}
+        />{" "}
+        {pt
+          ? "Confirmo a transmissão das categorias selecionadas e a possibilidade de cobrança."
+          : "I confirm transmission of the selected data categories and possible charges."}
+      </label>
+      <div className="engine-actions">
+        <button
+          type="button"
+          disabled={!canManage || !confirmed || !globalAllowed}
+          onClick={() => void save(true)}
+        >
+          {pt ? "Habilitar / salvar" : "Enable / save"}
+        </button>
+        <button
+          type="button"
+          disabled={!canManage || !enabled}
+          onClick={() => void save(false)}
+        >
+          {pt ? "Revogar" : "Revoke"}
+        </button>
+      </div>
+      {message && <output>{message}</output>}
+    </div>
   );
 }
 

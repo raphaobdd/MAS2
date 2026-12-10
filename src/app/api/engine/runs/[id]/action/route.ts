@@ -3,12 +3,14 @@ import { z } from "zod";
 import { db } from "@/db";
 import {
   agentSettings,
+  aiExecutionPolicies,
   aiProviderConfigs,
   assessmentPlans,
   assessmentRuns,
   assessments,
   assets,
   auditEvents,
+  evidenceRecords,
   executionAuthorizations,
   executionEvents,
   jobs,
@@ -16,6 +18,7 @@ import {
   planApprovals,
 } from "@/db/schema";
 import { defaultLimits, limitsSchema } from "@/lib/ai-config";
+import { globalAiAllowed } from "@/lib/ai-policy";
 import { authorize, badRequest, parseJsonBody } from "@/lib/api";
 import {
   agentIds,
@@ -31,6 +34,7 @@ const actionSchema = z.object({
   action: z.enum(["plan", "approve", "reject", "cancel", "revoke"]),
   reason: z.string().max(500).optional(),
   validMinutes: z.number().int().min(1).max(60).default(15),
+  confirmExternalAiDataAndCharges: z.boolean().default(false),
 });
 export async function POST(
   request: Request,
@@ -213,11 +217,56 @@ export async function POST(
           };
         }
       }
-      if (
-        Object.values(snapshot).some((item) => item.provider !== "mock") &&
-        process.env.AI_EXTERNAL_EXECUTION_APPROVED !== "true"
-      )
-        return { error: "External AI is disabled", status: 403 };
+      const external = Object.values(snapshot)
+        .map((item) => item.provider)
+        .filter((item) => item !== "mock");
+      if (external.length) {
+        if (!globalAiAllowed())
+          return { error: "Global external AI lock is active", status: 403 };
+        if (!parsed.data.confirmExternalAiDataAndCharges)
+          return {
+            error: "Explicit assessment data and billing consent required",
+            status: 403,
+          };
+        const [policy] = await tx
+          .select()
+          .from(aiExecutionPolicies)
+          .where(
+            eq(aiExecutionPolicies.organizationId, context.organizationId),
+          );
+        const sources = await tx
+          .select({ source: evidenceRecords.source })
+          .from(evidenceRecords)
+          .where(
+            and(
+              eq(evidenceRecords.organizationId, context.organizationId),
+              eq(evidenceRecords.runId, id),
+            ),
+          );
+        if (
+          !policy?.enabled ||
+          policy.revokedAt ||
+          external.some(
+            (provider) => !policy.allowedProviders.includes(provider),
+          ) ||
+          !policy.dataCategories.includes("objective") ||
+          !policy.dataCategories.includes("asset_name") ||
+          (sources.some((item) => item.source === "user_supplied") &&
+            !policy.dataCategories.includes("supplied_evidence")) ||
+          (run.mode === "technical" &&
+            !policy.dataCategories.includes("technical_evidence")) ||
+          (Object.entries(snapshot).some(
+            ([agentId, item]) =>
+              agentId !== "orchestrator" && item.provider !== "mock",
+          ) &&
+            !policy.dataCategories.includes("agent_results")) ||
+          external.length > policy.maxCallsPerRun
+        )
+          return {
+            error: "Organization AI policy does not authorize this assessment",
+            status: 403,
+          };
+      }
       const [job] = await tx
         .insert(jobs)
         .values({
@@ -235,6 +284,8 @@ export async function POST(
           status: "PLANNING",
           provider,
           agentConfigSnapshot: snapshot,
+          aiDataAuthorizationAt: external.length ? new Date() : null,
+          aiDataAuthorizationBy: external.length ? context.userId : null,
           jobId: job.id,
           updatedAt: new Date(),
         })

@@ -29,12 +29,20 @@ export async function GET(request: Request) {
     .from(aiProviderConfigs)
     .where(eq(aiProviderConfigs.organizationId, context.organizationId));
   return Response.json({
-    providers: rows.map(({ encryptedKey, ...row }) => ({
-      ...row,
-      configured: Boolean(encryptedKey),
-      keySuffix: row.keySuffix ? `••••${row.keySuffix}` : null,
-      docs: providerDocs[row.provider as keyof typeof providerDocs] ?? null,
-    })),
+    providers: rows.map(
+      ({
+        encryptedKey,
+        testedFingerprint: _testedFingerprint,
+        testLeaseId: _testLeaseId,
+        testLeaseUntil: _testLeaseUntil,
+        ...row
+      }) => ({
+        ...row,
+        configured: Boolean(encryptedKey),
+        keySuffix: row.keySuffix ? `••••${row.keySuffix}` : null,
+        docs: providerDocs[row.provider as keyof typeof providerDocs] ?? null,
+      }),
+    ),
     mock: {
       provider: "mock",
       model: "mock-v1",
@@ -104,6 +112,8 @@ export async function PUT(request: Request) {
           isDefault: input.isDefault,
           testStatus: "untested",
           testedAt: null,
+          testedFingerprint: null,
+          testLeaseId: null,
           limits: input.limits,
           updatedAt: new Date(),
         },
@@ -141,6 +151,8 @@ export async function DELETE(request: Request) {
         isDefault: false,
         testStatus: "unconfigured",
         testedAt: null,
+        testedFingerprint: null,
+        testLeaseId: null,
         updatedAt: new Date(),
       })
       .where(

@@ -95,8 +95,22 @@ export function OperationalPage({ kind }: { kind: Kind }) {
       available: boolean;
       authorization: string;
       description: string;
+      category: string;
+      capability: string;
+      operationalState: string;
+      requirements: string[];
+      limitations: string;
+      lastExecution: {
+        status: string;
+        finishedAt: string | null;
+        createdAt: string;
+      } | null;
+      diagnosis: string;
     }[]
   >([]);
+  const [toolDiagnostics, setToolDiagnostics] = useState<
+    Record<string, string>
+  >({});
   const [role, setRole] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -245,6 +259,51 @@ export function OperationalPage({ kind }: { kind: Kind }) {
                   {tool.name} · {tool.id} · v{tool.version}
                 </strong>
                 <p>{tool.description}</p>
+                <p>
+                  {pt ? "Categoria" : "Category"}: {tool.category} ·{" "}
+                  {pt ? "Capacidade" : "Capability"}: {tool.capability} ·{" "}
+                  {pt ? "Estado" : "State"}: {tool.operationalState}
+                </p>
+                <p>
+                  {pt ? "Requisitos" : "Requirements"}:{" "}
+                  {tool.requirements.join("; ")}
+                </p>
+                <p>
+                  {pt ? "Limitações" : "Limitations"}: {tool.limitations}
+                </p>
+                <p>
+                  {pt ? "Última execução" : "Last execution"}:{" "}
+                  {tool.lastExecution
+                    ? `${tool.lastExecution.status} · ${new Date(tool.lastExecution.finishedAt ?? tool.lastExecution.createdAt).toLocaleString()}`
+                    : pt
+                      ? "nenhuma"
+                      : "none"}
+                </p>
+                <p>
+                  {pt ? "Diagnóstico" : "Diagnosis"}:{" "}
+                  {toolDiagnostics[tool.id] ?? tool.diagnosis}
+                </p>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={async () => {
+                    const response = await fetch(
+                      "/api/security/tools/diagnose",
+                      {
+                        method: "POST",
+                        headers: { "content-type": "application/json" },
+                        body: JSON.stringify({ id: tool.id }),
+                      },
+                    );
+                    const result = await response.json();
+                    setToolDiagnostics((current) => ({
+                      ...current,
+                      [tool.id]: result.detail ?? result.error,
+                    }));
+                  }}
+                >
+                  {pt ? "Diagnosticar" : "Diagnose"}
+                </Button>
                 <small>
                   {tool.available
                     ? pt

@@ -71,6 +71,13 @@
       "when": 1796786876734,
       "tag": "0009_long_angel",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796907836985,
+      "tag": "0010_motionless_kid_colt",
+      "breakpoints": true
     }
   ]
 }

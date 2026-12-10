@@ -120,6 +120,7 @@ export function EngineConsole({
     "web.tls_inspection",
   ]);
   const [declaredAuthorization, setDeclaredAuthorization] = useState(false);
+  const [aiConsent, setAiConsent] = useState(false);
   const [source, setSource] = useState<"synthetic" | "user_supplied">(
     "synthetic",
   );
@@ -574,6 +575,18 @@ export function EngineConsole({
                 </p>
                 <div className="engine-actions">
                   {detail.run.status === "DRAFT" && canCreate && (
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={aiConsent}
+                        onChange={(event) => setAiConsent(event.target.checked)}
+                      />{" "}
+                      {pt
+                        ? "Se esta avaliação usar IA externa, autorizo o envio das categorias permitidas pela organização e reconheço possível cobrança."
+                        : "If this assessment uses external AI, I authorize transmission of the organization-approved data categories and acknowledge possible charges."}
+                    </label>
+                  )}
+                  {detail.run.status === "DRAFT" && canCreate && (
                     <button
                       className="primary-btn"
                       type="button"
@@ -581,6 +594,7 @@ export function EngineConsole({
                       onClick={() =>
                         call(`/api/engine/runs/${selected}/action`, "POST", {
                           action: "plan",
+                          confirmExternalAiDataAndCharges: aiConsent,
                         })
                       }
                     >

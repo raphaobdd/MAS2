@@ -76,6 +76,70 @@ async function main() {
     201,
   );
   assert.notEqual(orgA.id, orgB.id);
+  assert.equal((await alice.call("/api/engine/policy")).data.enabled, false);
+  assert.equal((await bob.call("/api/engine/policy")).data.enabled, false);
+  await expect(
+    alice,
+    "/api/engine/policy",
+    "PUT",
+    {
+      enabled: true,
+      allowedProviders: [],
+      dataCategories: ["objective", "asset_name"],
+      maxCallsPerRun: 4,
+      confirmTransmissionAndCharges: true,
+    },
+    400,
+  );
+  await expect(
+    alice,
+    "/api/engine/providers",
+    "PUT",
+    {
+      provider: "openai",
+      model: "synthetic-model-008",
+      apiKey: "synthetic-smoke-key-008-only",
+      enabled: true,
+      isDefault: false,
+      limits: { maxOutputTokens: 1000, timeoutMs: 20000 },
+    },
+    200,
+  );
+  await expect(
+    alice,
+    "/api/engine/policy",
+    "PUT",
+    {
+      enabled: true,
+      allowedProviders: ["openai"],
+      dataCategories: ["objective", "asset_name"],
+      maxCallsPerRun: 4,
+      confirmTransmissionAndCharges: true,
+    },
+    200,
+  );
+  assert.equal((await alice.call("/api/engine/policy")).data.enabled, true);
+  assert.equal((await bob.call("/api/engine/policy")).data.enabled, false);
+  await expect(
+    alice,
+    "/api/engine/policy",
+    "PUT",
+    {
+      enabled: false,
+      allowedProviders: ["openai"],
+      dataCategories: ["objective", "asset_name"],
+      maxCallsPerRun: 4,
+    },
+    200,
+  );
+  assert.equal((await alice.call("/api/engine/policy")).data.enabled, false);
+  await expect(
+    alice,
+    "/api/engine/providers?provider=openai",
+    "DELETE",
+    undefined,
+    200,
+  );
   const assetA = await expect(
     alice,
     "/api/assets",
@@ -138,6 +202,18 @@ async function main() {
   assert.ok(token);
   await expect(viewer, "/api/invitations/accept", "POST", { token }, 200);
   await expect(viewer, "/api/invitations/accept", "POST", { token }, 400);
+  await expect(
+    viewer,
+    "/api/engine/policy",
+    "PUT",
+    {
+      enabled: false,
+      allowedProviders: [],
+      dataCategories: [],
+      maxCallsPerRun: 4,
+    },
+    403,
+  );
   assert.equal((await viewer.call("/api/assets")).data.total, 1);
   await expect(
     viewer,

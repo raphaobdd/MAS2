@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { jobs } from "@/db/schema";
+import { aiExecutionPolicies, aiProviderConfigs, jobs } from "@/db/schema";
+import { globalAiAllowed } from "@/lib/ai-policy";
 import { activeContext } from "@/lib/api";
 import { registry } from "@/lib/security/registry";
 
@@ -33,6 +34,19 @@ export async function GET(request: Request) {
       .select({ status: jobs.status })
       .from(jobs)
       .where(and(eq(jobs.organizationId, context.organizationId)));
+    const [policy] = await db()
+      .select()
+      .from(aiExecutionPolicies)
+      .where(eq(aiExecutionPolicies.organizationId, context.organizationId));
+    const [openai] = await db()
+      .select({ encryptedKey: aiProviderConfigs.encryptedKey })
+      .from(aiProviderConfigs)
+      .where(
+        and(
+          eq(aiProviderConfigs.organizationId, context.organizationId),
+          eq(aiProviderConfigs.provider, "openai"),
+        ),
+      );
     return Response.json({
       status: "ok",
       mode: "LAB",
@@ -44,8 +58,9 @@ export async function GET(request: Request) {
       },
       provider: {
         default: "Mock",
-        openaiConfigured: Boolean(process.env.OPENAI_API_KEY),
-        externalEnabled: process.env.AI_EXTERNAL_EXECUTION_APPROVED === "true",
+        openaiConfigured: Boolean(openai?.encryptedKey),
+        externalEnabled:
+          globalAiAllowed() && Boolean(policy?.enabled && !policy.revokedAt),
       },
       tools: Object.values(registry).map((tool) => ({
         id: tool.id,

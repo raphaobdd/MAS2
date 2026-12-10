@@ -1347,6 +1347,40 @@ a {
 .ai-provider-center .engine-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
+.ai-policy-card {
+  margin-bottom: 24px;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.ai-policy-card fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 14px 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.ai-policy-card fieldset label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ai-policy-card > label {
+  display: block;
+  margin: 14px 0;
+}
+.ai-policy-card input[type="number"] {
+  display: block;
+  width: 120px;
+  margin-top: 6px;
+  padding: 8px;
+  color: var(--foreground);
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
 .ai-provider-center .engine-grid > .engine-card {
   border: 1px solid var(--border);
   border-radius: 12px;

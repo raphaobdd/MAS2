@@ -458,6 +458,12 @@ export const assessmentRuns = pgTable(
     requestedMaxRequests: integer("requested_max_requests")
       .notNull()
       .default(2),
+    aiDataAuthorizationAt: timestamp("ai_data_authorization_at", {
+      withTimezone: true,
+    }),
+    aiDataAuthorizationBy: text("ai_data_authorization_by").references(
+      () => user.id,
+    ),
     agentConfigSnapshot: jsonb("agent_config_snapshot"),
     status: text("status").notNull().default("DRAFT"),
     provider: text("provider").notNull().default("mock"),
@@ -678,8 +684,8 @@ export const aiUsage = pgTable(
       .references(() => agentRuns.id),
     provider: text("provider").notNull(),
     model: text("model").notNull(),
-    inputTokens: integer("input_tokens").notNull().default(0),
-    outputTokens: integer("output_tokens").notNull().default(0),
+    inputTokens: integer("input_tokens"),
+    outputTokens: integer("output_tokens"),
     durationMs: integer("duration_ms").notNull(),
     costStatus: text("cost_status").notNull().default("unavailable"),
     createdAt: timestamp("created_at", { withTimezone: true })
@@ -763,6 +769,12 @@ export const aiProviderConfigs = pgTable(
     isDefault: boolean("is_default").notNull().default(false),
     testStatus: text("test_status").notNull().default("untested"),
     testedAt: timestamp("tested_at", { withTimezone: true }),
+    testedFingerprint: text("tested_fingerprint"),
+    testLeaseId: uuid("test_lease_id"),
+    testLeaseUntil: timestamp("test_lease_until", { withTimezone: true }),
+    lastTestStartedAt: timestamp("last_test_started_at", {
+      withTimezone: true,
+    }),
     limits: jsonb("limits").notNull().default({}),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .notNull()
@@ -775,6 +787,22 @@ export const aiProviderConfigs = pgTable(
     ),
   ],
 );
+
+export const aiExecutionPolicies = pgTable("ai_execution_policies", {
+  organizationId: uuid("organization_id")
+    .primaryKey()
+    .references(() => organizations.id, { onDelete: "cascade" }),
+  enabled: boolean("enabled").notNull().default(false),
+  allowedProviders: text("allowed_providers").array().notNull().default([]),
+  dataCategories: text("data_categories").array().notNull().default([]),
+  maxCallsPerRun: integer("max_calls_per_run").notNull().default(4),
+  maxInputTokensPerRun: integer("max_input_tokens_per_run"),
+  confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
 
 export const executionAuthorizations = pgTable(
   "execution_authorizations",

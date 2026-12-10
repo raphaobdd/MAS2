@@ -1,13 +1,19 @@
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { agentSettings, aiProviderConfigs, auditEvents } from "@/db/schema";
+import {
+  agentSettings,
+  aiExecutionPolicies,
+  aiProviderConfigs,
+  auditEvents,
+} from "@/db/schema";
 import {
   defaultLimits,
   limitsSchema,
   modelSchema,
   providerSchema,
 } from "@/lib/ai-config";
+import { globalAiAllowed } from "@/lib/ai-policy";
 import { activeContext, authorize, badRequest } from "@/lib/api";
 import { agentIds, agents } from "@/lib/engine/definitions";
 
@@ -25,6 +31,19 @@ export async function GET(request: Request) {
     .select()
     .from(agentSettings)
     .where(eq(agentSettings.organizationId, context.organizationId));
+  const [policy] = await db()
+    .select()
+    .from(aiExecutionPolicies)
+    .where(eq(aiExecutionPolicies.organizationId, context.organizationId));
+  const [openai] = await db()
+    .select({ encryptedKey: aiProviderConfigs.encryptedKey })
+    .from(aiProviderConfigs)
+    .where(
+      and(
+        eq(aiProviderConfigs.organizationId, context.organizationId),
+        eq(aiProviderConfigs.provider, "openai"),
+      ),
+    );
   return Response.json({
     agents: agentIds.map((id) => ({
       ...agents[id],
@@ -34,8 +53,9 @@ export async function GET(request: Request) {
         rows.find((row) => row.agentId === id)?.inheritDefault ?? false,
       limits: rows.find((row) => row.agentId === id)?.limits ?? defaultLimits,
     })),
-    openaiConfigured: Boolean(process.env.OPENAI_API_KEY),
-    externalEnabled: process.env.AI_EXTERNAL_EXECUTION_APPROVED === "true",
+    openaiConfigured: Boolean(openai?.encryptedKey),
+    externalEnabled:
+      globalAiAllowed() && Boolean(policy?.enabled && !policy.revokedAt),
   });
 }
 export async function PUT(request: Request) {

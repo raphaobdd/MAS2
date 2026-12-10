@@ -130,6 +130,7 @@ async function runJob(jobId: string) {
         id: evidenceRecords.id,
         source: evidenceRecords.source,
         content: evidenceRecords.content,
+        toolId: evidenceRecords.toolId,
       })
       .from(evidenceRecords)
       .where(
@@ -139,7 +140,15 @@ async function runJob(jobId: string) {
         ),
       )
       .limit(limits.maxEvidence);
-    const base = { objective: run.objective, assetName: asset.name, evidence };
+    const base = {
+      objective: run.objective,
+      assetName: asset.name,
+      evidence,
+      mode: run.mode as "evidence_only" | "technical",
+      scopeUrl: run.scopeUrl,
+      capabilities: run.requestedCapabilities,
+      maxRequests: run.requestedMaxRequests,
+    };
     async function configFor(agentId: string) {
       const snapshot = run.agentConfigSnapshot as Record<
         string,
@@ -210,6 +219,17 @@ async function runJob(jobId: string) {
         run.mode === "technical"
           ? {
               ...planned,
+              steps: planned.steps.map((step) =>
+                step.agent === "orchestrator"
+                  ? {
+                      ...step,
+                      purpose: "Plan bounded analysis of the approved scope",
+                      capabilities: ["read_supplied_evidence"],
+                      justification:
+                        "Use only approved capabilities and request limits",
+                    }
+                  : step,
+              ),
               limitations: [
                 "Bounded authorized HEAD and TLS metadata only; no active scan, exploitation, or automatic redirect following.",
               ],
@@ -226,7 +246,7 @@ async function runJob(jobId: string) {
                 ),
               },
             }
-          : planned;
+          : { ...planned, technical: undefined };
       if (!(await verify())) throw new Error("Run cancelled or lease lost");
       await database.transaction(async (tx) => {
         const [current] = await tx
@@ -357,6 +377,7 @@ async function runJob(jobId: string) {
           id: evidenceRecords.id,
           source: evidenceRecords.source,
           content: evidenceRecords.content,
+          toolId: evidenceRecords.toolId,
         })
         .from(evidenceRecords)
         .where(

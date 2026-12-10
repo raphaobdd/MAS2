@@ -393,13 +393,14 @@ function workerEnvironment(env) {
   const lab = readJson(labPath);
   return {
     ...env,
+    MAS2_LOCAL_PROFILE: "true",
     ...(lab && managedAlive(lab.process)
       ? { SECURITY_LAB_ORIGIN: lab.origin, SECURITY_LAB_CA_FILE: lab.certPath }
       : {}),
   };
 }
 async function start() {
-  const env = config();
+  const env = { ...config(), MAS2_LOCAL_PROFILE: "true" };
   if (!existsSync(path.join(root, ".next", "BUILD_ID")))
     throw new Error("Production build missing. Run corepack pnpm build first.");
   const existing = readJson(statePath);
@@ -462,7 +463,11 @@ async function start() {
   } catch (error) {
     let processesRemain = false;
     for (const key of ["reports", "engine", "app"])
-      if (state[key] && !stopManaged(state[key]) && processAlive(state[key].pid))
+      if (
+        state[key] &&
+        !stopManaged(state[key]) &&
+        processAlive(state[key].pid)
+      )
         processesRemain = true;
     if (processesRemain) {
       saveJson(statePath, state);
@@ -693,7 +698,9 @@ async function restartEngineForLab() {
   const state = readJson(statePath);
   if (!state?.engine) return;
   if (!stopManaged(state.engine))
-    throw new Error("Could not verify and stop the managed engine worker for lab change.");
+    throw new Error(
+      "Could not verify and stop the managed engine worker for lab change.",
+    );
   state.engine = spawnWorker(
     "engine",
     "engine-worker.ts",

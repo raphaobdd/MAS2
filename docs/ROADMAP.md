@@ -43,3 +43,9 @@ OpenAI real, ZAP, operação externa e prontidão comercial são condições dis
 Implementada localmente: central de provedores com credenciais cifradas e isoladas por organização, seleção de modelo, teste explícito, configuração independente dos quatro agentes e snapshot da configuração no plano. A base de conhecimento versionada traz textos PT-BR/EN para seis headers e TLS; Findings e PDFs usam recomendações, referências e limitações específicas. A tela de avaliações exibe fluxo e resultados estruturados.
 
 Homologação feita com Mock e credenciais sintéticas, sem chamada a provedor real. OpenAI, Gemini, xAI e Anthropic estão integrados no código, mas conexão, custo e qualidade de modelo real permanecem sem homologação. O bloqueio global de execução externa continua ativo. Limites financeiros são informativos quando não há preço confiável. A próxima etapa não foi iniciada.
+
+## MAS2-008 — Security Tool Integration & AI Configuration Refinement
+
+Implementação local: política de IA externa por organização e consentimento separado por avaliação, revogação e bloqueio emergencial; diagnóstico de conexão com limite de concorrência/frequência e vínculo à versão testada; plano Mock técnico contextualizado; saídas estruturadas e temperatura no AI SDK; distinção entre tokens desconhecidos e zero; catálogo e diagnóstico de ferramentas na interface; contratos HAR e normalização de alertas ZAP com dados sintéticos.
+
+ZAP **não está operacional** nesta máquina. Java 8 foi encontrado, mas não uma instalação do ZAP; a versão oficial compatível requer Java 17+ no Windows. A execução exige ainda isolamento de rede demonstrável. Não foram instalados dependências, iniciados processos ZAP nem produzidos alertas ZAP. A homologação passiva real permanece pendente dessas condições e de autorização específica. Nenhuma chamada paga de IA foi feita.

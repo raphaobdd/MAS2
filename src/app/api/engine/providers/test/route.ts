@@ -1,9 +1,14 @@
+import { randomUUID } from "node:crypto";
 import { generateText } from "ai";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { aiProviderConfigs, auditEvents } from "@/db/schema";
 import { providerSchema } from "@/lib/ai-config";
 import { decryptCredential } from "@/lib/ai-credentials";
+import {
+  diagnosticAdmission,
+  diagnosticFingerprint,
+} from "@/lib/ai-diagnostic";
 import { aiModel, connectionStatus } from "@/lib/ai-model";
 import { authorize, badRequest, parseJsonBody } from "@/lib/api";
 
@@ -32,6 +37,75 @@ export async function POST(request: Request) {
     );
   if (!config?.encryptedKey)
     return Response.json({ status: "unconfigured" }, { status: 409 });
+  const credentialVersion = config.encryptedKey;
+  const fingerprint = diagnosticFingerprint(
+    credentialVersion,
+    config.model,
+    config.limits,
+  );
+  const leaseId = randomUUID();
+  const reservation = await db().transaction(async (tx) => {
+    await tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtext(${context.organizationId}))`,
+    );
+    const active = await tx
+      .select({
+        provider: aiProviderConfigs.provider,
+        testLeaseUntil: aiProviderConfigs.testLeaseUntil,
+      })
+      .from(aiProviderConfigs)
+      .where(eq(aiProviderConfigs.organizationId, context.organizationId));
+    if (
+      active.some(
+        (item) =>
+          item.provider !== provider.data &&
+          item.testLeaseUntil &&
+          item.testLeaseUntil.getTime() > Date.now(),
+      )
+    )
+      return "busy";
+    const [current] = await tx
+      .select()
+      .from(aiProviderConfigs)
+      .where(
+        and(
+          eq(aiProviderConfigs.organizationId, context.organizationId),
+          eq(aiProviderConfigs.provider, provider.data),
+        ),
+      )
+      .for("update");
+    if (!current?.encryptedKey) return "unconfigured";
+    const currentFingerprint = diagnosticFingerprint(
+      current.encryptedKey,
+      current.model,
+      current.limits,
+    );
+    if (currentFingerprint !== fingerprint) return "changed";
+    const now = Date.now();
+    const admission = diagnosticAdmission(
+      now,
+      current.testLeaseUntil,
+      current.lastTestStartedAt,
+    );
+    if (admission !== "reserved") return admission;
+    await tx
+      .update(aiProviderConfigs)
+      .set({
+        testStatus: "testing",
+        testedFingerprint: null,
+        testLeaseId: leaseId,
+        testLeaseUntil: new Date(now + 30_000),
+        lastTestStartedAt: new Date(now),
+        updatedAt: new Date(),
+      })
+      .where(eq(aiProviderConfigs.id, current.id));
+    return "reserved";
+  });
+  if (reservation !== "reserved")
+    return Response.json(
+      { status: reservation },
+      { status: reservation === "unconfigured" ? 409 : 429 },
+    );
   let status = "validated";
   let inputTokens: number | null = null;
   let outputTokens: number | null = null;
@@ -46,6 +120,7 @@ export async function POST(request: Request) {
       prompt:
         "Reply with the word OK. This is a synthetic connectivity check with no customer data.",
       maxOutputTokens: 8,
+      maxRetries: 0,
       abortSignal: AbortSignal.timeout(10000),
     });
     inputTokens = result.usage.inputTokens ?? null;
@@ -53,16 +128,27 @@ export async function POST(request: Request) {
   } catch (error) {
     status = connectionStatus(error);
   }
-  await db().transaction(async (tx) => {
-    await tx
+  const recorded = await db().transaction(async (tx) => {
+    const updated = await tx
       .update(aiProviderConfigs)
-      .set({ testStatus: status, testedAt: new Date(), updatedAt: new Date() })
+      .set({
+        testStatus: status,
+        testedAt: new Date(),
+        testedFingerprint: fingerprint,
+        testLeaseId: null,
+        testLeaseUntil: null,
+        updatedAt: new Date(),
+      })
       .where(
         and(
           eq(aiProviderConfigs.organizationId, context.organizationId),
           eq(aiProviderConfigs.provider, provider.data),
+          eq(aiProviderConfigs.testLeaseId, leaseId),
+          eq(aiProviderConfigs.encryptedKey, credentialVersion),
+          eq(aiProviderConfigs.model, config.model),
         ),
-      );
+      )
+      .returning({ id: aiProviderConfigs.id });
     await tx.insert(auditEvents).values({
       organizationId: context.organizationId,
       userId: context.userId,
@@ -71,9 +157,10 @@ export async function POST(request: Request) {
       resourceId: provider.data,
       result: status,
     });
+    return updated.length > 0;
   });
   return Response.json({
-    status,
+    status: recorded ? status : "configuration_changed",
     inputTokens,
     outputTokens,
     cost: "unknown",

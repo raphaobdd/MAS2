@@ -198,12 +198,17 @@ export const agentInputSchema = z
   .object({
     objective: z.string().min(1).max(limits.maxObjectiveChars),
     assetName: z.string().min(1).max(200),
+    mode: z.enum(["evidence_only", "technical"]).optional(),
+    scopeUrl: z.url().nullable().optional(),
+    capabilities: z.array(z.string().max(80)).max(3).optional(),
+    maxRequests: z.number().int().min(1).max(2).optional(),
     evidence: z
       .array(
         z.object({
           id: z.uuid(),
           source: z.enum(["synthetic", "user_supplied", "technical"]),
           content: z.string().min(1).max(limits.maxEvidenceChars),
+          toolId: z.string().nullable().optional(),
         }),
       )
       .max(limits.maxEvidence),
