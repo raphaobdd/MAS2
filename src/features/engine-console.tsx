@@ -2,6 +2,7 @@
 
 import { useLocale } from "next-intl";
 import { useEffect, useState } from "react";
+import { AiProviderCenter } from "@/features/ai-provider-center";
 import { OperationalHealth } from "@/features/operational-health";
 
 type Agent = {
@@ -12,6 +13,15 @@ type Agent = {
   model: string;
   instructionVersion: number;
   tools: string[];
+  inheritDefault?: boolean;
+  limits?: {
+    maxOutputTokens?: number;
+    timeoutMs?: number;
+    maxCalls?: number;
+    maxAttempts?: number;
+    temperature?: number | null;
+    budgetCents?: number | null;
+  };
 };
 type Run = {
   id: string;
@@ -96,8 +106,6 @@ export function EngineConsole({
   const [selected, setSelected] = useState("");
   const [detail, setDetail] = useState<Detail | null>(null);
   const [role, setRole] = useState("");
-  const [openaiConfigured, setOpenaiConfigured] = useState(false);
-  const [externalEnabled, setExternalEnabled] = useState(false);
   const [name, setName] = useState("");
   const [assetId, setAssetId] = useState("");
   const [objective, setObjective] = useState("");
@@ -131,8 +139,6 @@ export function EngineConsole({
       .then(([settings, runRows, assetRows, org, toolRows]) => {
         if (!active) return;
         setAgents(settings.agents ?? []);
-        setOpenaiConfigured(Boolean(settings.openaiConfigured));
-        setExternalEnabled(Boolean(settings.externalEnabled));
         setRuns(Array.isArray(runRows) ? runRows : []);
         setSelected((current) =>
           Array.isArray(runRows) && runRows.length
@@ -221,8 +227,20 @@ export function EngineConsole({
       setDeclaredAuthorization(false);
     }
   }
-  async function configure(agentId: string, provider: string, model: string) {
-    await call("/api/engine/settings", "PUT", { agentId, provider, model });
+  async function configure(
+    agentId: string,
+    provider: string,
+    model: string,
+    inheritDefault: boolean,
+    limits: NonNullable<Agent["limits"]>,
+  ) {
+    await call("/api/engine/settings", "PUT", {
+      agentId,
+      provider,
+      model,
+      inheritDefault,
+      limits,
+    });
   }
   const canApprove = role === "OWNER" || role === "ADMIN";
   const canCreate = role !== "VIEWER" && Boolean(role);
@@ -266,33 +284,7 @@ export function EngineConsole({
       {view === "settings" ? (
         <div className="engine-grid">
           <OperationalHealth />
-          <section className="panel engine-card">
-            <h2>{pt ? "Estado dos provedores" : "Provider status"}</h2>
-            <p>Mock: {pt ? "disponível" : "available"}</p>
-            <p>
-              OpenAI:{" "}
-              {openaiConfigured
-                ? pt
-                  ? "configurado"
-                  : "configured"
-                : pt
-                  ? "não configurado"
-                  : "not configured"}{" "}
-              ·{" "}
-              {externalEnabled
-                ? pt
-                  ? "execução liberada"
-                  : "execution enabled"
-                : pt
-                  ? "execução desativada"
-                  : "execution disabled"}
-            </p>
-            <p>
-              {pt
-                ? "Chaves permanecem no servidor. Nenhum valor é enviado ao navegador."
-                : "Keys stay on the server; values are never sent to the browser."}
-            </p>
-          </section>
+          <AiProviderCenter canManage={canApprove} />
           <section className="panel engine-card engine-settings-config">
             <h2>{pt ? "Configuração por agente" : "Agent configuration"}</h2>
             {agents.map((agent) => (
@@ -300,7 +292,6 @@ export function EngineConsole({
                 key={agent.id}
                 agent={agent}
                 disabled={!canApprove || busy}
-                openaiAllowed={openaiConfigured && externalEnabled}
                 save={configure}
               />
             ))}
@@ -342,6 +333,19 @@ export function EngineConsole({
           </div>
           <div className="panel engine-flow">
             <h2>{pt ? "Fluxo de execução" : "Execution flow"}</h2>
+            <svg
+              viewBox="0 0 400 20"
+              width="100%"
+              height="20"
+              aria-hidden="true"
+            >
+              <path
+                d="M10 10 H390 M390 10 l-8 -5 M390 10 l-8 5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+              />
+            </svg>
             <div>
               {agentOrder.map((id, index) => (
                 <span key={id}>
@@ -690,13 +694,23 @@ export function EngineConsole({
                   </span>
                 </div>
                 {detail.agentRuns.map((item) => (
-                  <details key={item.id}>
+                  <details key={item.id} open>
                     <summary>
-                      {item.agentId} · {item.status} · {item.durationMs ?? 0} ms
+                      {item.agentId} ·{" "}
+                      {item.provider === "mock" ? "Mock" : item.provider} ·{" "}
+                      {item.model} · {item.status} · {item.durationMs ?? 0} ms
                     </summary>
-                    <pre>
-                      {JSON.stringify(item.output ?? item.error, null, 2)}
-                    </pre>
+                    <AgentOutput
+                      output={item.output}
+                      error={item.error}
+                      pt={pt}
+                    />
+                    <details>
+                      <summary>JSON</summary>
+                      <pre>
+                        {JSON.stringify(item.output ?? item.error, null, 2)}
+                      </pre>
+                    </details>
                   </details>
                 ))}
                 {detail.toolRuns?.map((item) => (
@@ -704,9 +718,18 @@ export function EngineConsole({
                     <summary>
                       {item.toolId} · {item.status} · {item.durationMs ?? 0} ms
                     </summary>
-                    <pre>
-                      {JSON.stringify(item.output ?? item.error, null, 2)}
-                    </pre>
+                    <p>
+                      {item.error ??
+                        (pt
+                          ? "Operação registrada com evidência estruturada."
+                          : "Operation recorded with structured evidence.")}
+                    </p>
+                    <details>
+                      <summary>JSON</summary>
+                      <pre>
+                        {JSON.stringify(item.output ?? item.error, null, 2)}
+                      </pre>
+                    </details>
                   </details>
                 ))}
                 {detail.evidence
@@ -721,7 +744,15 @@ export function EngineConsole({
                         {pt ? "Evidência técnica" : "Technical evidence"} ·{" "}
                         {item.id}
                       </summary>
-                      <pre>{item.content}</pre>
+                      <p>
+                        {pt
+                          ? "Registro técnico vinculado à execução"
+                          : "Technical record linked to this run"}
+                      </p>
+                      <details>
+                        <summary>JSON</summary>
+                        <pre>{item.content}</pre>
+                      </details>
                     </details>
                   ))}
                 {detail.report && (
@@ -749,51 +780,225 @@ export function EngineConsole({
     </div>
   );
 }
+function AgentOutput({
+  output,
+  error,
+  pt,
+}: {
+  output: unknown;
+  error: string | null;
+  pt: boolean;
+}) {
+  if (error) return <p>{error}</p>;
+  if (!output || typeof output !== "object")
+    return <p>{pt ? "Sem resultado" : "No result"}</p>;
+  const value = output as Record<string, unknown>;
+  return (
+    <div className="engine-plan">
+      {typeof value.summary === "string" && <p>{value.summary}</p>}
+      {Array.isArray(value.observations) && (
+        <>
+          <h4>{pt ? "Observações" : "Observations"}</h4>
+          <ul>
+            {value.observations.map((item) => (
+              <li key={String(item.statement ?? "")}>
+                {String(item.statement ?? "")}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {Array.isArray(value.results) && (
+        <>
+          <h4>{pt ? "Validação" : "Validation"}</h4>
+          <ul>
+            {value.results.map((item) => (
+              <li key={String(item.statement ?? "")}>
+                {String(item.statement ?? "")} ·{" "}
+                {String(item.classification ?? "")}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {Array.isArray(value.recommendations) && (
+        <>
+          <h4>{pt ? "Recomendações" : "Recommendations"}</h4>
+          <ul>
+            {value.recommendations.map((item) => (
+              <li key={String(item)}>{String(item)}</li>
+            ))}
+          </ul>
+        </>
+      )}
+      {Array.isArray(value.limitations) && (
+        <p>{value.limitations.join(" · ")}</p>
+      )}
+      {Array.isArray(value.steps) && (
+        <p>
+          {value.steps.length} {pt ? "etapas planejadas" : "planned stages"}
+        </p>
+      )}
+    </div>
+  );
+}
 function AgentConfig({
   agent,
   disabled,
-  openaiAllowed,
   save,
 }: {
   agent: Agent;
   disabled: boolean;
-  openaiAllowed: boolean;
-  save: (id: string, provider: string, model: string) => Promise<void>;
+  save: (
+    id: string,
+    provider: string,
+    model: string,
+    inheritDefault: boolean,
+    limits: NonNullable<Agent["limits"]>,
+  ) => Promise<void>;
 }) {
   const [provider, setProvider] = useState(agent.provider);
   const [model, setModel] = useState(agent.model);
+  const [inherit, setInherit] = useState(agent.inheritDefault ?? false);
+  const [tokens, setTokens] = useState(agent.limits?.maxOutputTokens ?? 1000);
+  const [timeout, setTimeoutValue] = useState(agent.limits?.timeoutMs ?? 20000);
+  const [calls, setCalls] = useState(agent.limits?.maxCalls ?? 1);
+  const [attempts, setAttempts] = useState(agent.limits?.maxAttempts ?? 1);
+  const [temperature, setTemperature] = useState<number | null>(
+    agent.limits?.temperature ?? null,
+  );
+  const [budget, setBudget] = useState<number | null>(
+    agent.limits?.budgetCents ?? null,
+  );
   useEffect(() => {
     setProvider(agent.provider);
     setModel(agent.model);
-  }, [agent.provider, agent.model]);
+    setInherit(agent.inheritDefault ?? false);
+    setTokens(agent.limits?.maxOutputTokens ?? 1000);
+    setTimeoutValue(agent.limits?.timeoutMs ?? 20000);
+    setCalls(agent.limits?.maxCalls ?? 1);
+    setAttempts(agent.limits?.maxAttempts ?? 1);
+    setTemperature(agent.limits?.temperature ?? null);
+    setBudget(agent.limits?.budgetCents ?? null);
+  }, [agent.provider, agent.model, agent.inheritDefault, agent.limits]);
   return (
     <div className="engine-setting">
       <strong>{agent.name}</strong>
+      <label>
+        <input
+          type="checkbox"
+          checked={inherit}
+          disabled={disabled}
+          onChange={(e) => setInherit(e.target.checked)}
+        />{" "}
+        Inherit organization default
+      </label>
       <select
         aria-label={`${agent.name} provider`}
         value={provider}
-        disabled={disabled}
+        disabled={disabled || inherit}
         onChange={(e) => {
           setProvider(e.target.value);
-          setModel(e.target.value === "mock" ? "mock-v1" : "gpt-5-mini");
+          setModel(e.target.value === "mock" ? "mock-v1" : "");
         }}
       >
         <option value="mock">Mock</option>
-        <option value="openai" disabled={!openaiAllowed}>
-          OpenAI
-        </option>
+        <option value="openai">OpenAI</option>
+        <option value="google">Google Gemini</option>
+        <option value="xai">xAI / Grok</option>
+        <option value="anthropic">Anthropic / Claude</option>
       </select>
       <input
         aria-label={`${agent.name} model`}
         value={model}
-        disabled={disabled || provider === "mock"}
+        disabled={disabled || inherit || provider === "mock"}
         onChange={(e) => setModel(e.target.value)}
         maxLength={100}
       />
+      <label>
+        Output tokens{" "}
+        <input
+          type="number"
+          min="1"
+          max="1000"
+          value={tokens}
+          disabled={disabled}
+          onChange={(e) => setTokens(Number(e.target.value))}
+        />
+      </label>
+      <label>
+        Timeout (ms){" "}
+        <input
+          type="number"
+          min="1000"
+          max="60000"
+          value={timeout}
+          disabled={disabled}
+          onChange={(e) => setTimeoutValue(Number(e.target.value))}
+        />
+      </label>
+      <label>
+        Calls{" "}
+        <input
+          type="number"
+          min="1"
+          max="4"
+          value={calls}
+          disabled={disabled}
+          onChange={(e) => setCalls(Number(e.target.value))}
+        />
+      </label>
+      <label>
+        Attempts{" "}
+        <input
+          type="number"
+          min="1"
+          max="3"
+          value={attempts}
+          disabled={disabled}
+          onChange={(e) => setAttempts(Number(e.target.value))}
+        />
+      </label>
+      <label>
+        Temperature{" "}
+        <input
+          type="number"
+          min="0"
+          max="2"
+          step="0.1"
+          value={temperature ?? ""}
+          disabled={disabled || provider === "mock"}
+          onChange={(e) =>
+            setTemperature(e.target.value ? Number(e.target.value) : null)
+          }
+        />
+      </label>
+      <label>
+        Budget (cents, advisory){" "}
+        <input
+          type="number"
+          min="0"
+          max="1000000"
+          value={budget ?? ""}
+          disabled={disabled}
+          onChange={(e) =>
+            setBudget(e.target.value ? Number(e.target.value) : null)
+          }
+        />
+      </label>
       <button
         type="button"
-        disabled={disabled || (provider === "openai" && !openaiAllowed)}
-        onClick={() => save(agent.id, provider, model)}
+        disabled={disabled || !model}
+        onClick={() =>
+          save(agent.id, provider, model, inherit, {
+            maxOutputTokens: tokens,
+            timeoutMs: timeout,
+            maxCalls: calls,
+            maxAttempts: attempts,
+            temperature,
+            budgetCents: budget,
+          })
+        }
       >
         Save
       </button>

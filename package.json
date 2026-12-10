@@ -28,7 +28,10 @@
     "lab:stop": "node scripts/mas-local.mjs lab-stop"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.115",
+    "@ai-sdk/google": "^4.0.133",
     "@ai-sdk/openai": "^4.0.128",
+    "@ai-sdk/xai": "^5.0.57",
     "@phosphor-icons/react": "^2.1.10",
     "ai": "^7.0.188",
     "better-auth": "^1.7.29",

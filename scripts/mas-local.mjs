@@ -22,6 +22,7 @@ const runtime = path.join(root, ".local", "runtime");
 const statePath = path.join(runtime, "state.json");
 const labPath = path.join(runtime, "lab.json");
 const envPath = path.join(root, ".env.local");
+const aiKeyPath = path.join(root, ".local", "ai-master-key.json");
 const pgBin = path.join(root, ".local", "postgresql-17", "pgsql", "bin");
 const pgData = path.join(root, ".local", "pgdata");
 const pgCtl = path.join(
@@ -105,7 +106,7 @@ function processInfo(pid) {
       "-Command",
       `$p=Get-CimInstance Win32_Process -Filter 'ProcessId = ${pid}'; if ($p) { [pscustomobject]@{commandLine=$p.CommandLine; createdAt=$p.CreationDate.ToUniversalTime().ToString('o')} | ConvertTo-Json -Compress }`,
     ],
-    { encoding: "utf8", timeout: 8000 },
+    { encoding: "utf8", timeout: 20000 },
   );
   if (ps.status !== 0) return null;
   try {
@@ -345,6 +346,20 @@ async function setup() {
     writeFileSync(envPath, updated, { mode: 0o600 });
   }
   const valid = config();
+  if (!existsSync(aiKeyPath)) {
+    try {
+      writeFileSync(
+        aiKeyPath,
+        JSON.stringify({
+          version: 1,
+          key: randomBytes(32).toString("base64url"),
+        }),
+        { flag: "wx", mode: 0o600 },
+      );
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error;
+    }
+  }
   const startedPg = startPg();
   try {
     if (!(await dbReady(valid)))
@@ -445,10 +460,20 @@ async function start() {
     console.log("MAS local ready: http://localhost:3000");
     await status();
   } catch (error) {
+    let processesRemain = false;
     for (const key of ["reports", "engine", "app"])
-      if (state[key]) stopManaged(state[key]);
-    if (pgManaged) stopPg();
-    if (existsSync(statePath)) rmSync(statePath);
+      if (state[key] && !stopManaged(state[key]) && processAlive(state[key].pid))
+        processesRemain = true;
+    if (processesRemain) {
+      saveJson(statePath, state);
+      appendFileSync(
+        path.join(runtime, "app.log"),
+        `[${new Date().toISOString()}] Startup cleanup retained state for processes whose identity could not be verified. Use mas:status and mas:stop.\n`,
+      );
+    } else {
+      if (pgManaged) stopPg();
+      if (existsSync(statePath)) rmSync(statePath);
+    }
     throw error;
   }
 }
@@ -666,8 +691,9 @@ async function labHealthy(lab) {
 }
 async function restartEngineForLab() {
   const state = readJson(statePath);
-  if (!managedAlive(state?.engine)) return;
-  stopManaged(state.engine);
+  if (!state?.engine) return;
+  if (!stopManaged(state.engine))
+    throw new Error("Could not verify and stop the managed engine worker for lab change.");
   state.engine = spawnWorker(
     "engine",
     "engine-worker.ts",
@@ -675,7 +701,7 @@ async function restartEngineForLab() {
   );
   saveJson(statePath, state);
   if (
-    !(await waitUntil(() => workerPulse("engine", state.engine).online, 10)) ||
+    !(await waitUntil(() => workerPulse("engine", state.engine).online, 30)) ||
     !managedAlive(state.engine)
   )
     throw new Error(

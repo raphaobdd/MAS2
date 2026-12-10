@@ -1344,6 +1344,50 @@ a {
 .engine-card {
   padding: 24px;
 }
+.ai-provider-center .engine-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.ai-provider-center .engine-grid > .engine-card {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  min-width: 0;
+}
+.ai-provider-center .engine-grid > .engine-card label {
+  display: block;
+  margin: 12px 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.ai-provider-center
+  .engine-grid
+  > .engine-card
+  label
+  input:not([type="checkbox"]) {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 10px;
+  color: var(--foreground);
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.ai-provider-center .engine-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
+.ai-provider-center .engine-actions button {
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+@media (max-width: 1100px) {
+  .ai-provider-center .engine-grid {
+    grid-template-columns: 1fr;
+  }
+}
 .engine-settings-config {
   grid-column: 1 / -1;
 }

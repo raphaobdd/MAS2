@@ -15,6 +15,7 @@ import {
 } from "@/db/schema";
 import { hashPlan } from "@/lib/engine/store";
 import { findingFingerprint } from "@/lib/finding-policy";
+import { knowledge } from "./knowledge";
 import { normalizeScope, resolveDestination } from "./network";
 import { registry, selectedTools } from "./registry";
 
@@ -274,6 +275,7 @@ export async function executeTechnical(
             if (item.state === "observed" || item.state === "not_applicable")
               continue;
             const title = `${item.name}: ${item.state}`;
+            const readableTitle = `${knowledge[item.name]?.title.en ?? item.name}: ${item.state === "absent" ? "not observed" : "potentially inadequate"}`;
             const fingerprint = findingFingerprint({
               organizationId: run.organizationId,
               assetId: asset.id,
@@ -330,6 +332,7 @@ export async function executeTechnical(
                     location: auth.scopeUrl,
                     ruleId: `header:${item.name}:${item.state}`,
                     category: "HTTP Security Headers",
+                    title: readableTitle,
                   })
                   .where(eq(findings.id, existing.id))
                   .returning()
@@ -341,15 +344,18 @@ export async function executeTechnical(
                     assessmentId: run.assessmentId,
                     runId: run.id,
                     assetId: asset.id,
-                    title,
-                    description: item.rationale,
+                    title: readableTitle,
+                    description: `${knowledge[item.name]?.description.en ?? item.rationale} ${item.rationale}`,
                     severity: "Informational",
                     severityRationale:
-                      "Header observation from one authorized HEAD response; exploitability was not tested.",
+                      knowledge[item.name]?.severityRationale.en ??
+                      "Single HEAD response; exploitability not tested.",
                     confidence: "Medium",
                     evidenceIds: [evidence.id],
                     origin: toolId,
-                    recommendation: item.recommendation,
+                    recommendation:
+                      knowledge[item.name]?.recommendation.en ??
+                      item.recommendation,
                     classification:
                       item.state === "absent" ? "Observation" : "Hypothesis",
                     fingerprint,
@@ -357,6 +363,7 @@ export async function executeTechnical(
                     ruleId: `header:${item.name}:${item.state}`,
                     category: "HTTP Security Headers",
                     impact:
+                      knowledge[item.name]?.impact.en ??
                       "Potential hardening gap; no demonstrated exploitability",
                   })
                   .returning();

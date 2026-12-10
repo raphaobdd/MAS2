@@ -32,6 +32,8 @@ export type ReportSnapshot = {
     status: string;
     impact: string;
     recommendation: string;
+    reference?: string | null;
+    limitation?: string | null;
     evidenceIds: string[];
   }[];
   evidence: {
@@ -113,6 +115,11 @@ export function reportText(snapshot: ReportSnapshot) {
       ? `${metrics.confirmed} confirmado(s) por revisão humana. Estados: ${metrics.byStatus.Open} aberto(s), ${metrics.byStatus["In Progress"]} em andamento, ${metrics.byStatus.Resolved} resolvido(s), ${metrics.byStatus["Risk Accepted"]} com risco aceito. Não resolvidos = abertos + em andamento (${metrics.unresolved}). A priorização considera severidade e criticidade do ativo.`
       : `${metrics.confirmed} confirmed by human review. States: ${metrics.byStatus.Open} open, ${metrics.byStatus["In Progress"]} in progress, ${metrics.byStatus.Resolved} resolved, ${metrics.byStatus["Risk Accepted"]} risk accepted. Unresolved = open + in progress (${metrics.unresolved}). Prioritization considers severity and asset criticality.`,
     "",
+    `## ${pt ? "Contexto de risco" : "Risk context"}`,
+    pt
+      ? "Observações registradas no escopo autorizado não equivalem a exploração demonstrada; a revisão humana define as prioridades."
+      : "Observations in the authorized scope do not equal demonstrated exploitation; human review determines priorities.",
+    "",
   ];
   if (snapshot.type === "Technical")
     lines.push(
@@ -142,6 +149,12 @@ export function reportText(snapshot: ReportSnapshot) {
       `${pt ? "Justificativa" : "Rationale"}: ${finding.severityRationale}`,
       `${pt ? "Impacto potencial" : "Potential impact"}: ${finding.impact || (pt ? "Não demonstrado" : "Not demonstrated")}`,
       `${pt ? "Recomendação" : "Recommendation"}: ${finding.recommendation}`,
+      ...(finding.limitation
+        ? [`${pt ? "Limitação" : "Limitation"}: ${finding.limitation}`]
+        : []),
+      ...(finding.reference
+        ? [`${pt ? "Referência" : "Reference"}: ${finding.reference}`]
+        : []),
       ...(snapshot.type === "Technical"
         ? [
             `${pt ? "Evidências" : "Evidence"}: ${finding.evidenceIds.join(", ") || "—"}`,
@@ -154,5 +167,15 @@ export function reportText(snapshot: ReportSnapshot) {
     `## ${pt ? "Limitações" : "Limitations"}`,
     ...snapshot.limitations.map((item) => `- ${item}`),
   );
+  if (snapshot.type === "Executive")
+    lines.push(
+      "",
+      `## ${pt ? "Plano de remediação" : "Remediation plan"}`,
+      ...snapshot.findings
+        .filter(
+          (item) => item.status === "Open" || item.status === "In Progress",
+        )
+        .map((item) => `- ${item.title}: ${item.recommendation}`),
+    );
   return lines.join("\n");
 }

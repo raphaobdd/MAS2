@@ -143,9 +143,12 @@ async function runJob(jobId: string) {
     async function configFor(agentId: string) {
       const snapshot = run.agentConfigSnapshot as Record<
         string,
-        { provider: "mock" | "openai"; model: string }
+        {
+          provider: "mock" | "openai" | "google" | "xai" | "anthropic";
+          model: string;
+        }
       > | null;
-      if (job.kind === "assessment_execute")
+      if (snapshot)
         return (
           snapshot?.[agentId] ?? { provider: "mock" as const, model: "mock-v1" }
         );
@@ -160,7 +163,12 @@ async function runJob(jobId: string) {
         );
       return {
         model: setting?.model ?? "mock-v1",
-        provider: (setting?.provider ?? "mock") as "mock" | "openai",
+        provider: (setting?.provider ?? "mock") as
+          | "mock"
+          | "openai"
+          | "google"
+          | "xai"
+          | "anthropic",
       };
     }
     async function completedOutput(agentId: string) {

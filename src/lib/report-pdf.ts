@@ -186,6 +186,12 @@ export async function renderReportPdf(
       ? `${metrics.total} achado(s); ${metrics.confirmed} confirmado(s). Estados: ${metrics.byStatus.Open} abertos, ${metrics.byStatus["In Progress"]} em andamento, ${metrics.byStatus.Resolved} resolvidos, ${metrics.byStatus["Risk Accepted"]} com risco aceito. Não resolvidos = abertos + em andamento (${metrics.unresolved}). Ausência em nova avaliação não comprova correção.`
       : `${metrics.total} findings; ${metrics.confirmed} confirmed. States: ${metrics.byStatus.Open} open, ${metrics.byStatus["In Progress"]} in progress, ${metrics.byStatus.Resolved} resolved, ${metrics.byStatus["Risk Accepted"]} risk accepted. Unresolved = open + in progress (${metrics.unresolved}). Absence in a later assessment does not prove remediation.`,
   );
+  heading(pt ? "Contexto de risco" : "Risk context");
+  paragraph(
+    pt
+      ? "As classificações descrevem observações registradas no escopo autorizado. A priorização combina severidade, criticidade do ativo e revisão humana; ausência de header isolada não demonstra exploração."
+      : "Classifications describe recorded observations in the authorized scope. Prioritization combines severity, asset criticality and human review; a missing header alone does not demonstrate exploitation.",
+  );
   heading(pt ? "Prioridades" : "Priorities");
   for (const item of snapshot.findings
     .filter(
@@ -208,6 +214,13 @@ export async function renderReportPdf(
         },
       );
     pdf.moveDown(0.3);
+  }
+  if (snapshot.type === "Executive") {
+    heading(pt ? "Plano de remediação" : "Remediation plan");
+    for (const finding of snapshot.findings
+      .filter((item) => item.status === "Open" || item.status === "In Progress")
+      .slice(0, 8))
+      paragraph(`${finding.title}: ${finding.recommendation}`);
   }
   if (snapshot.type === "Technical") {
     heading(pt ? "Metodologia e ferramentas" : "Methodology and tools");
@@ -265,6 +278,12 @@ export async function renderReportPdf(
       );
     }
     line(pt ? "Recomendação" : "Recommendation", finding.recommendation);
+    if (snapshot.type === "Technical") {
+      if (finding.limitation)
+        line(pt ? "Limitação" : "Limitation", finding.limitation);
+      if (finding.reference)
+        line(pt ? "Referência" : "Reference", finding.reference);
+    }
   }
   heading(pt ? "Limitações" : "Limitations");
   for (const limit of snapshot.limitations) paragraph(`• ${limit}`);

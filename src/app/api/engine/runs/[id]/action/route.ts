@@ -3,6 +3,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import {
   agentSettings,
+  aiProviderConfigs,
   assessmentPlans,
   assessmentRuns,
   assessments,
@@ -14,8 +15,13 @@ import {
   memberships,
   planApprovals,
 } from "@/db/schema";
+import { defaultLimits, limitsSchema } from "@/lib/ai-config";
 import { authorize, badRequest, parseJsonBody } from "@/lib/api";
-import { canTransition, type RunState } from "@/lib/engine/definitions";
+import {
+  agentIds,
+  canTransition,
+  type RunState,
+} from "@/lib/engine/definitions";
 import { hashPlan } from "@/lib/engine/store";
 import { can, type Role } from "@/lib/permissions";
 import { normalizeScope } from "@/lib/security/network";
@@ -158,16 +164,39 @@ export async function POST(
     } else if (action === "plan") {
       if (!canTransition(run.status as RunState, "PLANNING"))
         return { error: "Cannot plan this run", status: 409 };
-      const [setting] = await tx
+      const settings = await tx
         .select()
         .from(agentSettings)
+        .where(eq(agentSettings.organizationId, context.organizationId));
+      const [defaultProvider] = await tx
+        .select()
+        .from(aiProviderConfigs)
         .where(
           and(
-            eq(agentSettings.organizationId, context.organizationId),
-            eq(agentSettings.agentId, "orchestrator"),
+            eq(aiProviderConfigs.organizationId, context.organizationId),
+            eq(aiProviderConfigs.isDefault, true),
+            eq(aiProviderConfigs.enabled, true),
           ),
         );
-      const provider = setting?.provider ?? "mock";
+      const snapshot = Object.fromEntries(
+        agentIds.map((agentId) => {
+          const item = settings.find((entry) => entry.agentId === agentId);
+          const inherited = item?.inheritDefault && defaultProvider;
+          return [
+            agentId,
+            {
+              provider: inherited
+                ? defaultProvider.provider
+                : (item?.provider ?? "mock"),
+              model: inherited
+                ? defaultProvider.model
+                : (item?.model ?? "mock-v1"),
+              limits: limitsSchema.parse(item?.limits ?? defaultLimits),
+            },
+          ];
+        }),
+      );
+      const provider = snapshot.orchestrator.provider;
       if (run.mode === "technical") {
         if (!run.declaredAuthorization || !run.scopeUrl)
           return {
@@ -185,7 +214,7 @@ export async function POST(
         }
       }
       if (
-        provider === "openai" &&
+        Object.values(snapshot).some((item) => item.provider !== "mock") &&
         process.env.AI_EXTERNAL_EXECUTION_APPROVED !== "true"
       )
         return { error: "External AI is disabled", status: 403 };
@@ -205,6 +234,7 @@ export async function POST(
         .set({
           status: "PLANNING",
           provider,
+          agentConfigSnapshot: snapshot,
           jobId: job.id,
           updatedAt: new Date(),
         })
@@ -302,16 +332,6 @@ export async function POST(
           })
           .where(eq(assessmentRuns.id, id));
       else {
-        const settings = await tx
-          .select()
-          .from(agentSettings)
-          .where(eq(agentSettings.organizationId, context.organizationId));
-        const snapshot = Object.fromEntries(
-          settings.map((item) => [
-            item.agentId,
-            { provider: item.provider, model: item.model },
-          ]),
-        );
         const [job] = await tx
           .insert(jobs)
           .values({
@@ -328,7 +348,6 @@ export async function POST(
           .set({
             status: "APPROVED",
             jobId: job.id,
-            agentConfigSnapshot: snapshot,
             updatedAt: new Date(),
           })
           .where(eq(assessmentRuns.id, id));

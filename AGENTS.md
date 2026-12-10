@@ -15,3 +15,5 @@ Para cada entrega solicitada e autorizada do MAS2: implementar, validar, atualiz
 Esta autorização não inclui scanners, operações externas de segurança, serviços pagos ou mudanças na infraestrutura do sistema operacional. Essas ações exigem autorização específica.
 
 Para a MAS2-006 e entregas locais seguintes, preservar o perfil PostgreSQL portátil em `.local`, validar start/stop somente sobre processos gerenciados e registrar medições e testes efetivamente executados. Não confundir o laboratório sintético com operação externa ou prontidão comercial.
+
+Na MAS2-007, preservar a chave mestra local fora do Git e do banco; validar integrações reais de IA somente com autorização específica. Não apresentar resultados Mock como qualidade de modelos reais, nem valores de custo estimado como cobrança efetiva.

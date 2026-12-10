@@ -1,14 +1,22 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { agentSettings, auditEvents } from "@/db/schema";
+import { agentSettings, aiProviderConfigs, auditEvents } from "@/db/schema";
+import {
+  defaultLimits,
+  limitsSchema,
+  modelSchema,
+  providerSchema,
+} from "@/lib/ai-config";
 import { activeContext, authorize, badRequest } from "@/lib/api";
 import { agentIds, agents } from "@/lib/engine/definitions";
 
 const schema = z.object({
   agentId: z.enum(agentIds),
-  provider: z.enum(["mock", "openai"]),
-  model: z.string().trim().min(1).max(100),
+  provider: providerSchema,
+  model: modelSchema,
+  inheritDefault: z.boolean().default(false),
+  limits: limitsSchema.default(defaultLimits),
 });
 export async function GET(request: Request) {
   const context = await activeContext(request);
@@ -22,6 +30,9 @@ export async function GET(request: Request) {
       ...agents[id],
       provider: rows.find((row) => row.agentId === id)?.provider ?? "mock",
       model: rows.find((row) => row.agentId === id)?.model ?? "mock-v1",
+      inheritDefault:
+        rows.find((row) => row.agentId === id)?.inheritDefault ?? false,
+      limits: rows.find((row) => row.agentId === id)?.limits ?? defaultLimits,
     })),
     openaiConfigured: Boolean(process.env.OPENAI_API_KEY),
     externalEnabled: process.env.AI_EXTERNAL_EXECUTION_APPROVED === "true",
@@ -38,17 +49,21 @@ export async function PUT(request: Request) {
   }
   const parsed = schema.safeParse(body);
   if (!parsed.success) return badRequest(parsed.error.message);
-  if (
-    parsed.data.provider === "openai" &&
-    (!process.env.OPENAI_API_KEY ||
-      process.env.AI_EXTERNAL_EXECUTION_APPROVED !== "true")
-  )
-    return Response.json(
-      { error: "External AI is not enabled or configured" },
-      { status: 403 },
-    );
   if (parsed.data.provider === "mock" && parsed.data.model !== "mock-v1")
     return badRequest("Mock provider supports mock-v1 only");
+  if (parsed.data.provider !== "mock" && !parsed.data.inheritDefault) {
+    const [config] = await db()
+      .select()
+      .from(aiProviderConfigs)
+      .where(
+        and(
+          eq(aiProviderConfigs.organizationId, context.organizationId),
+          eq(aiProviderConfigs.provider, parsed.data.provider),
+        ),
+      );
+    if (!config?.encryptedKey)
+      return badRequest("Provider must have a saved credential");
+  }
   const result = await db().transaction(async (tx) => {
     const [row] = await tx
       .insert(agentSettings)
@@ -58,6 +73,8 @@ export async function PUT(request: Request) {
         set: {
           provider: parsed.data.provider,
           model: parsed.data.model,
+          inheritDefault: parsed.data.inheritDefault,
+          limits: parsed.data.limits,
           updatedAt: new Date(),
         },
       })

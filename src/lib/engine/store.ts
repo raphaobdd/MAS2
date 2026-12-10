@@ -4,9 +4,11 @@ import { db } from "@/db";
 import {
   agentMessages,
   agentRuns,
+  aiProviderConfigs,
   aiUsage,
   assessmentPlans,
   assessmentRuns,
+  auditEvents,
   evidenceRecords,
   executionAuthorizations,
   executionEvents,
@@ -15,6 +17,8 @@ import {
   reports,
   toolRuns,
 } from "@/db/schema";
+import { defaultLimits, limitsSchema } from "@/lib/ai-config";
+import { decryptCredential } from "@/lib/ai-credentials";
 import { generateReportContent } from "@/lib/report-orchestrator";
 import {
   type AgentId,
@@ -221,6 +225,48 @@ export async function executeAgent(
   const provider = providers[providerKind];
   if (!provider) throw new Error("Unsupported provider");
   const database = db();
+  const snapshot = run.agentConfigSnapshot as Record<
+    string,
+    { limits?: unknown }
+  > | null;
+  const options = limitsSchema.parse(
+    snapshot?.[agentId]?.limits ?? defaultLimits,
+  );
+  const priorCalls = await database
+    .select({ id: agentRuns.id, status: agentRuns.status })
+    .from(agentRuns)
+    .where(
+      and(
+        eq(agentRuns.organizationId, run.organizationId),
+        eq(agentRuns.runId, run.id),
+        eq(agentRuns.agentId, agentId),
+      ),
+    );
+  if (
+    priorCalls.length >= options.maxCalls ||
+    priorCalls.filter((item) => item.status === "FAILED").length >=
+      options.maxAttempts
+  )
+    throw new Error("Agent call or attempt limit reached");
+  let apiKey: string | undefined;
+  if (providerKind !== "mock") {
+    const [configuration] = await database
+      .select()
+      .from(aiProviderConfigs)
+      .where(
+        and(
+          eq(aiProviderConfigs.organizationId, run.organizationId),
+          eq(aiProviderConfigs.provider, providerKind),
+        ),
+      );
+    if (!configuration?.enabled || !configuration.encryptedKey)
+      throw new Error("Configured AI provider is unavailable");
+    apiKey = decryptCredential(
+      configuration.encryptedKey,
+      run.organizationId,
+      providerKind,
+    );
+  }
   const row = await database.transaction(async (tx) => {
     const [created] = await tx
       .insert(agentRuns)
@@ -256,9 +302,16 @@ export async function executeAgent(
     return created;
   });
   try {
-    const timeout = AbortSignal.timeout(agents[agentId].timeoutMs);
+    const timeout = AbortSignal.timeout(options.timeoutMs);
     const combined = AbortSignal.any([signal, timeout]);
-    const result = await provider.run(agentId, model, input, combined);
+    const result = await provider.run(
+      agentId,
+      model,
+      input,
+      combined,
+      apiKey,
+      options,
+    );
     const output = schemas[agentId].parse(result.output);
     const allowedEvidence = new Set(input.evidence.map((item) => item.id));
     if (
@@ -345,6 +398,13 @@ export async function executeAgent(
         outputTokens: result.outputTokens,
         durationMs: result.durationMs,
         costStatus: "unavailable",
+      });
+      await tx.insert(auditEvents).values({
+        organizationId: run.organizationId,
+        userId: run.requestedBy,
+        action: "ai.provider.use",
+        resource: "assessment_run",
+        resourceId: run.id,
       });
       await tx.insert(agentMessages).values({
         organizationId: run.organizationId,

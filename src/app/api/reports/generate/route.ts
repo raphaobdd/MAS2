@@ -17,6 +17,7 @@ import {
 import { authorize, badRequest, parseJsonBody } from "@/lib/api";
 import { hashPlan } from "@/lib/engine/store";
 import { type ReportSnapshot, reportText } from "@/lib/reporting";
+import { localizedKnowledge } from "@/lib/security/knowledge";
 
 const input = z.object({
   assessmentId: z.uuid(),
@@ -159,18 +160,34 @@ export async function POST(request: Request) {
         unavailableTools: ["web.passive_analysis (ZAP)"],
         findings: record.map((item) => ({
           id: item.id,
-          title: item.title,
-          description: item.description,
+          title:
+            localizedKnowledge(item.ruleId, parsed.data.language)?.title ??
+            item.title,
+          description:
+            localizedKnowledge(item.ruleId, parsed.data.language)
+              ?.description ?? item.description,
           category: item.category,
           location: item.location,
           severity: item.severity,
-          severityRationale: item.severityRationale,
+          severityRationale:
+            localizedKnowledge(item.ruleId, parsed.data.language)
+              ?.severityRationale ?? item.severityRationale,
           confidence: item.confidence,
           classification: item.classification,
           reviewState: item.reviewState,
           status: item.status,
-          impact: item.impact,
-          recommendation: item.recommendation,
+          impact:
+            localizedKnowledge(item.ruleId, parsed.data.language)?.impact ??
+            item.impact,
+          recommendation:
+            localizedKnowledge(item.ruleId, parsed.data.language)
+              ?.recommendation ?? item.recommendation,
+          reference:
+            localizedKnowledge(item.ruleId, parsed.data.language)?.reference ??
+            null,
+          limitation:
+            localizedKnowledge(item.ruleId, parsed.data.language)?.limitation ??
+            null,
           evidenceIds: item.evidenceIds,
         })),
         evidence: evidenceRows.map((item) => ({

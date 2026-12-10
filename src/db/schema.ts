@@ -736,12 +736,43 @@ export const agentSettings = pgTable(
     agentId: text("agent_id").notNull(),
     provider: text("provider").notNull().default("mock"),
     model: text("model").notNull().default("mock-v1"),
+    inheritDefault: boolean("inherit_default").notNull().default(false),
+    limits: jsonb("limits").notNull().default({}),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
   },
   (t) => [
     uniqueIndex("agent_settings_org_agent_idx").on(t.organizationId, t.agentId),
+  ],
+);
+
+export const aiProviderConfigs = pgTable(
+  "ai_provider_configs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    provider: text("provider").notNull(),
+    encryptedKey: text("encrypted_key"),
+    keyVersion: integer("key_version").notNull().default(1),
+    keySuffix: text("key_suffix"),
+    model: text("model").notNull(),
+    enabled: boolean("enabled").notNull().default(false),
+    isDefault: boolean("is_default").notNull().default(false),
+    testStatus: text("test_status").notNull().default("untested"),
+    testedAt: timestamp("tested_at", { withTimezone: true }),
+    limits: jsonb("limits").notNull().default({}),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("ai_provider_configs_org_provider_idx").on(
+      t.organizationId,
+      t.provider,
+    ),
   ],
 );
 

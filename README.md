@@ -36,7 +36,7 @@ corepack pnpm engine:worker
 
 O worker usa lease, heartbeat, até três tentativas e recuperação de tarefas abandonadas. O stream SSE em `/api/engine/runs/{id}/events` exige sessão e associação à organização e aceita `Last-Event-ID` para recuperar eventos. As migrations `0003` a `0006` adicionam as entidades do motor, restrições de organização e horários com fuso sem apagar dados da MAS2-002.
 
-OpenAI está integrado pelo AI SDK, mas chamadas externas ficam desativadas por padrão. Somente uma autorização explícita, chave de servidor e `AI_EXTERNAL_EXECUTION_APPROVED=true` permitem selecionar OpenAI; **a integração real não foi executada nesta entrega**. Nenhuma chave é enviada ao navegador ou salva no banco. O relatório gerado com Mock usa dados fornecidos e identifica limites de verificação.
+OpenAI está integrado pelo AI SDK, mas chamadas externas ficam desativadas por padrão. A MAS2-007 acrescenta cadastro cifrado de credenciais por organização; somente autorização explícita e `AI_EXTERNAL_EXECUTION_APPROVED=true` permitem executar provedores reais. Nenhuma chave é enviada ao navegador. O relatório gerado com Mock usa dados fornecidos e identifica limites de verificação.
 
 ## Permissões e dados
 
@@ -104,3 +104,11 @@ O laboratório HTTPS fornece três rotas sintéticas com headers distintos e cer
 No Windows, o gerenciador inicia os workers diretamente com `node --import tsx` e compara o PID registrado ao heartbeat. Para falhas de partida, consulte `corepack pnpm mas:status`, `corepack pnpm mas:logs engine` e `corepack pnpm mas:logs reports`; o [guia rápido](docs/QUICKSTART.md) descreve o diagnóstico.
 
 OpenAI real não foi homologado nem acionado; Mock continua padrão. ZAP permanece indisponível sem runtime isolado. Operação externa e prontidão comercial exigem validação e autorização próprias.
+
+## Configuração de IA MAS2-007
+
+Em **Settings → AI Providers**, OWNER e ADMIN podem cadastrar chaves para OpenAI, Google Gemini, xAI/Grok e Anthropic/Claude, escolher um identificador de modelo compatível, ativar um provedor e defini-lo como padrão. Mock dispensa chave. O botão **Testar conexão** faz uma chamada externa explícita com texto sintético e pode consumir tokens; nenhuma conexão real foi testada nesta entrega. Os agentes podem herdar o padrão da organização ou ter provedor, modelo e limites próprios. O plano congela essas escolhas antes da aprovação.
+
+As chaves são cifradas com AES-256-GCM e vinculadas à organização e ao provedor. `mas:setup` cria a chave mestra em `.local/ai-master-key.json` sem substituir uma existente. Faça backup protegido desse arquivo junto com o banco: perder a chave impede recuperar as credenciais salvas. A API mostra apenas o sufixo mascarado. `AI_EXTERNAL_EXECUTION_APPROVED=true` continua necessário para executar um agente com provedor real; não foi habilitado nem homologado. Limites monetários são informativos enquanto não houver preços confiáveis; custo efetivamente cobrado não é inferido.
+
+Os achados técnicos novos usam conhecimento determinístico versionado, em português e inglês, para headers HTTP e observações TLS. Relatórios PDF incluem contexto, recomendações, referências e limitações. Casos sintéticos e testes Mock não medem qualidade de modelos reais. Consulte [a arquitetura](docs/ARCHITECTURE.md), [o guia rápido](docs/QUICKSTART.md), [a captura de Settings](screenshots/mas2-007-ai-providers.png) e os PDFs sintéticos [executivo](examples/mas2-007-executive.pdf) e [técnico](examples/mas2-007-technical.pdf).

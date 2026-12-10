@@ -37,3 +37,9 @@ A homologação usa organizações, achados e fixture HTTPS sintéticos no Postg
 O MVP local inclui comandos de setup/start/stop/status/logs, laboratório HTTPS integrado, healthchecks separados e diagnóstico autenticado, orientação contextual no dashboard, métricas explícitas de resolução e guia de backup/recuperação. O foco é o uso com Mock Provider, PostgreSQL portátil e ferramentas locais autorizadas. A homologação e as medidas de recursos desta etapa estão registradas no [guia rápido](QUICKSTART.md).
 
 OpenAI real, ZAP, operação externa e prontidão comercial são condições distintas e ainda não homologadas. O laboratório não concede autorizações automaticamente.
+
+## MAS2-007 — AI Configuration & Agent Intelligence
+
+Implementada localmente: central de provedores com credenciais cifradas e isoladas por organização, seleção de modelo, teste explícito, configuração independente dos quatro agentes e snapshot da configuração no plano. A base de conhecimento versionada traz textos PT-BR/EN para seis headers e TLS; Findings e PDFs usam recomendações, referências e limitações específicas. A tela de avaliações exibe fluxo e resultados estruturados.
+
+Homologação feita com Mock e credenciais sintéticas, sem chamada a provedor real. OpenAI, Gemini, xAI e Anthropic estão integrados no código, mas conexão, custo e qualidade de modelo real permanecem sem homologação. O bloqueio global de execução externa continua ativo. Limites financeiros são informativos quando não há preço confiável. A próxima etapa não foi iniciada.
