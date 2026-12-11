@@ -1,4 +1,8 @@
-﻿# MAS 2.0
+# MARS
+
+**Multi-Agent Reconnaissance & Security** · Intelligent Security Operations · *Security beyond the surface*.
+
+A interface usa shadcn/ui, preset Mira, Phosphor Icons e temas claro/escuro. Os agentes aparecem como ATLAS, ARES, PHOBOS e DEIMOS; seus IDs técnicos e os comandos `mas:*` continuam estáveis. Consulte [a identidade visual](docs/BRAND.md), [o guia rápido](docs/QUICKSTART.md), [capturas de tela](docs/screenshots/mars/) e [exemplos de PDF](examples/).
 
 Plataforma empresarial de operações de segurança. Com PostgreSQL configurado, usa autenticação real, organizações, permissões, ativos persistidos e dashboard operacional. Sem `DATABASE_URL`, mostra uma demonstração identificada como DEMO.
 

@@ -1,4 +1,5 @@
 "use client";
+
 import * as Icons from "@phosphor-icons/react";
 import { Command } from "cmdk";
 import Link from "next/link";
@@ -8,6 +9,19 @@ import { useTheme } from "next-themes";
 import { useEffect, useState } from "react";
 import { OrganizationSwitcher } from "@/components/layout/organization-switcher";
 import { Logo } from "@/components/shared/logo";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarHeader,
+  SidebarInset,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+  SidebarTrigger,
+} from "@/components/ui/sidebar";
 
 const routes = [
   { key: "overview", href: "/", icon: Icons.SquaresFour },
@@ -21,53 +35,45 @@ const routes = [
   { key: "settings", href: "/settings", icon: Icons.GearSix },
 ] as const;
 
-function Sidebar({
-  collapsed,
-  setCollapsed,
-  close,
-}: {
-  collapsed: boolean;
-  setCollapsed: (v: boolean) => void;
-  close?: () => void;
-}) {
+function MarsSidebar() {
   const pathname = usePathname();
   const t = useTranslations();
   return (
-    <aside className={`sidebar ${collapsed ? "collapsed" : ""}`}>
-      <Link className="brand" href="/" onClick={close}>
-        <Logo />
-        <span className="brand-text">
-          MAS <span style={{ color: "var(--primary)" }}>2.0</span>
-          <small> / SECURITY</small>
-        </span>
-      </Link>
-      <nav aria-label="Main navigation">
-        {routes.map(({ key, href, icon: Icon }) => (
-          <Link
-            key={key}
-            href={href}
-            onClick={close}
-            title={t(`nav.${key}`)}
-            className={`nav-link ${pathname === href ? "active" : ""}`}
-          >
-            <Icon size={19} weight={pathname === href ? "fill" : "regular"} />
-            <span className="nav-text">{t(`nav.${key}`)}</span>
-          </Link>
-        ))}
-      </nav>
-      <div className="side-bottom">
-        <button
-          type="button"
-          className="collapse"
-          onClick={() => setCollapsed(!collapsed)}
-          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-        >
-          <Icons.SidebarSimple size={18} />
-          <span>{collapsed ? "" : t("common.version")}</span>
-        </button>
-        <div className="version">MAS 2.0 · PREVIEW</div>
-      </div>
-    </aside>
+    <Sidebar collapsible="icon" className="mars-sidebar">
+      <SidebarHeader>
+        <Link className="brand" href="/" aria-label="MARS overview">
+          <Logo />
+          <span className="brand-text">
+            MARS<small>INTELLIGENT SECURITY OPERATIONS</small>
+          </span>
+        </Link>
+      </SidebarHeader>
+      <SidebarContent>
+        <div className="mars-nav-label">{t("common.version")}</div>
+        <SidebarMenu className="mars-nav">
+          {routes.map(({ key, href, icon: Icon }) => (
+            <SidebarMenuItem key={key}>
+              <SidebarMenuButton
+                asChild
+                isActive={pathname === href}
+                tooltip={t(`nav.${key}`)}
+              >
+                <Link href={href}>
+                  <Icon
+                    size={19}
+                    weight={pathname === href ? "fill" : "regular"}
+                  />
+                  <span>{t(`nav.${key}`)}</span>
+                </Link>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          ))}
+        </SidebarMenu>
+      </SidebarContent>
+      <SidebarFooter>
+        <div className="mars-sidebar-foot">MARS / SECURITY OPERATIONS</div>
+      </SidebarFooter>
+    </Sidebar>
   );
 }
 
@@ -78,8 +84,6 @@ export function AppShell({
   children: React.ReactNode;
   operational: boolean;
 }) {
-  const [collapsed, setCollapsed] = useState(false);
-  const [mobile, setMobile] = useState(false);
   const [command, setCommand] = useState(false);
   const [notifications, setNotifications] = useState(false);
   const [mounted, setMounted] = useState(false);
@@ -88,19 +92,16 @@ export function AppShell({
   const t = useTranslations();
   const locale = useLocale();
   const { theme, setTheme } = useTheme();
+  useEffect(() => setMounted(true), []);
   useEffect(() => {
-    setMounted(true);
-  }, []);
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        setCommand((v) => !v);
+    const handler = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setCommand((value) => !value);
       }
-      if (e.key === "Escape") {
+      if (event.key === "Escape") {
         setCommand(false);
         setNotifications(false);
-        setMobile(false);
       }
     };
     window.addEventListener("keydown", handler);
@@ -109,7 +110,7 @@ export function AppShell({
   const current =
     pathname === "/organizations"
       ? "settings"
-      : (routes.find((r) => r.href === pathname)?.key ?? "overview");
+      : (routes.find((route) => route.href === pathname)?.key ?? "overview");
   const changeLocale = (value: string) => {
     document.cookie = `mas-locale=${value};path=/;max-age=31536000;samesite=lax`;
     router.refresh();
@@ -118,35 +119,24 @@ export function AppShell({
     ["/login", "/register", "/logout", "/onboarding", "/invite"].includes(
       pathname,
     )
-  )
+  ) {
     return <div className="auth-shell">{children}</div>;
+  }
   return (
-    <div className="app">
-      <Sidebar collapsed={collapsed} setCollapsed={setCollapsed} />
-      {mobile && (
-        <div className="mobile-sheet" onClick={() => setMobile(false)}>
-          <div onClick={(e) => e.stopPropagation()}>
-            <Sidebar
-              collapsed={false}
-              setCollapsed={() => {}}
-              close={() => setMobile(false)}
-            />
-          </div>
-        </div>
-      )}
-      <div className="main-area">
+    <SidebarProvider className="mars-app">
+      <MarsSidebar />
+      <SidebarInset className="main-area">
         <header className="topbar">
           <div className="top-left">
-            <button
-              type="button"
-              className="icon-button mobile-menu"
-              aria-label="Open menu"
-              onClick={() => setMobile(true)}
-            >
-              <Icons.List size={22} />
-            </button>
+            <SidebarTrigger
+              aria-label={ptLabel(
+                locale,
+                "Abrir ou fechar navegação",
+                "Toggle navigation",
+              )}
+            />
             <div className="breadcrumb">
-              MAS 2.0&nbsp; / &nbsp;<strong>{t(`nav.${current}`)}</strong>
+              MARS&nbsp; / &nbsp;<strong>{t(`nav.${current}`)}</strong>
             </div>
             <button
               type="button"
@@ -162,36 +152,25 @@ export function AppShell({
             {operational ? (
               <OrganizationSwitcher />
             ) : (
-              <button
-                type="button"
-                className="org-button"
-                title={t("common.organization")}
-              >
+              <span className="org-button">
                 <Icons.Buildings size={17} />
-                <span>{t("common.organization")}</span>
-              </button>
+                {t("common.organization")}
+              </span>
             )}
             <span className="divider" />
             <button
               type="button"
               className="icon-button"
-              title={t("common.notifications")}
               aria-label={t("common.notifications")}
-              onClick={() => setNotifications((v) => !v)}
+              onClick={() => setNotifications(true)}
             >
               <Icons.Bell size={19} />
             </button>
-            {notifications && (
-              <div className="popover">
-                <h3>{t("common.notifications")}</h3>
-                <p>{t("common.notificationBody")}</p>
-              </div>
-            )}
             <select
               className="select-control"
               aria-label={t("common.language")}
               value={locale}
-              onChange={(e) => changeLocale(e.target.value)}
+              onChange={(event) => changeLocale(event.target.value)}
             >
               <option value="en">EN</option>
               <option value="pt-BR">PT</option>
@@ -199,7 +178,6 @@ export function AppShell({
             <button
               type="button"
               className="icon-button"
-              title={t("common.theme")}
               aria-label={t("common.theme")}
               onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
             >
@@ -209,7 +187,6 @@ export function AppShell({
                 <Icons.Moon size={19} />
               )}
             </button>
-            <span className="divider" />
             <Link
               href={operational ? "/logout" : "/settings"}
               className="user-button"
@@ -225,13 +202,21 @@ export function AppShell({
             ◆ &nbsp; {t("common.demo")} &nbsp; ◆
           </div>
         )}
-        <main className="content">{children}</main>
-      </div>
+        <div className="content">{children}</div>
+      </SidebarInset>
+      <Sheet open={notifications} onOpenChange={setNotifications}>
+        <SheetContent side="right">
+          <SheetTitle>{t("common.notifications")}</SheetTitle>
+          <p className="text-sm text-muted-foreground">
+            {t("common.notificationBody")}
+          </p>
+        </SheetContent>
+      </Sheet>
       {command && (
         <div className="dialog-overlay" onMouseDown={() => setCommand(false)}>
           <div
             className="command-dialog"
-            onMouseDown={(e) => e.stopPropagation()}
+            onMouseDown={(event) => event.stopPropagation()}
           >
             <Command>
               <Command.Input autoFocus placeholder={t("common.search")} />
@@ -257,6 +242,10 @@ export function AppShell({
           </div>
         </div>
       )}
-    </div>
+    </SidebarProvider>
   );
+}
+
+function ptLabel(locale: string, pt: string, en: string) {
+  return locale === "pt-BR" ? pt : en;
 }

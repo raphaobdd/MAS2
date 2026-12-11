@@ -16,13 +16,14 @@ import {
   CartesianGrid,
   Line,
   LineChart,
-  ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
 import { SeverityChart } from "@/components/shared/charts";
 import { Globe } from "@/components/shared/globe";
+import { Card } from "@/components/ui/card";
+import { ChartContainer } from "@/components/ui/chart";
 
 type Breakdown = { key: string; value: number };
 type Activity = {
@@ -63,8 +64,8 @@ const colors: Record<string, string> = {
   Critical: "#ef4444",
   High: "#f97316",
   Medium: "#f59e0b",
-  Low: "#427bff",
-  Informational: "#7894ac",
+  Low: "#6396a5",
+  Informational: "#8f8279",
 };
 
 export function OperationalDashboard() {
@@ -123,11 +124,11 @@ export function OperationalDashboard() {
       <section className="hero">
         <Globe />
         <div className="hero-content">
-          <div className="eyebrow">MAS 2.0 · ENTERPRISE</div>
+          <div className="eyebrow">MARS / INTELLIGENT SECURITY OPERATIONS</div>
           <h1>
             {pt
-              ? "Visibilidade para sua operação"
-              : "Visibility for your operation"}
+              ? "Segurança além da superfície"
+              : "Security beyond the surface"}
           </h1>
           <p>
             {data?.organization ??
@@ -201,15 +202,17 @@ export function OperationalDashboard() {
           </section>
           <section className="metrics">
             {metrics.map(({ label, value, icon: Icon, href }) => (
-              <Link className="panel metric" href={href} key={label}>
-                <div className="metric-top">
-                  <span>{label}</span>
-                  <span className="metric-icon">
-                    <Icon size={18} />
-                  </span>
-                </div>
-                <div className="metric-value">{value}</div>
-              </Link>
+              <Card className="metric" key={label}>
+                <Link href={href} className="metric-link">
+                  <div className="metric-top">
+                    <span>{label}</span>
+                    <span className="metric-icon">
+                      <Icon size={18} />
+                    </span>
+                  </div>
+                  <div className="metric-value">{value}</div>
+                </Link>
+              </Card>
             ))}
           </section>
           <section className="grid-analytics">
@@ -263,7 +266,15 @@ export function OperationalDashboard() {
               </div>
               {data.assets ? (
                 <div className="chart-area" style={{ height: 240 }}>
-                  <ResponsiveContainer width="100%" height="100%">
+                  <ChartContainer
+                    config={{
+                      value: {
+                        label: pt ? "Ativos" : "Assets",
+                        color: "var(--primary)",
+                      },
+                    }}
+                    className="h-full w-full"
+                  >
                     <BarChart
                       data={data.assetsByType}
                       layout="vertical"
@@ -288,11 +299,11 @@ export function OperationalDashboard() {
                       <Tooltip />
                       <Bar
                         dataKey="value"
-                        fill="#427bff"
+                        fill="var(--primary)"
                         radius={[0, 5, 5, 0]}
                       />
                     </BarChart>
-                  </ResponsiveContainer>
+                  </ChartContainer>
                 </div>
               ) : (
                 <div className="empty-state">
@@ -397,7 +408,15 @@ export function OperationalDashboard() {
               <h2>{pt ? "Evolução de eventos" : "Event history"}</h2>
               {data.risk.history.length >= 2 ? (
                 <div style={{ height: 190 }}>
-                  <ResponsiveContainer width="100%" height="100%">
+                  <ChartContainer
+                    config={{
+                      value: {
+                        label: pt ? "Eventos" : "Events",
+                        color: "var(--primary)",
+                      },
+                    }}
+                    className="h-full w-full"
+                  >
                     <LineChart data={data.risk.history}>
                       <CartesianGrid stroke="var(--border)" />
                       <XAxis dataKey="month" stroke="var(--muted)" />
@@ -406,11 +425,11 @@ export function OperationalDashboard() {
                       <Line
                         type="monotone"
                         dataKey="value"
-                        stroke="#427bff"
+                        stroke="var(--primary)"
                         strokeWidth={2}
                       />
                     </LineChart>
-                  </ResponsiveContainer>
+                  </ChartContainer>
                 </div>
               ) : (
                 <p>

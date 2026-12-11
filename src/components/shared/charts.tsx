@@ -47,8 +47,8 @@ export function PostureChart() {
       >
         <defs>
           <linearGradient id="postureFill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#427bff" stopOpacity={0.28} />
-            <stop offset="100%" stopColor="#427bff" stopOpacity={0} />
+            <stop offset="0%" stopColor="#C45132" stopOpacity={0.28} />
+            <stop offset="100%" stopColor="#C45132" stopOpacity={0} />
           </linearGradient>
         </defs>
         <CartesianGrid
@@ -80,7 +80,7 @@ export function PostureChart() {
         <Area
           type="monotone"
           dataKey="value"
-          stroke="#427bff"
+          stroke="#C45132"
           strokeWidth={2.5}
           fill="url(#postureFill)"
           isAnimationActive={false}

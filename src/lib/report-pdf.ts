@@ -1,9 +1,10 @@
 import PDFDocument from "pdfkit";
 import { type ReportSnapshot, reportLabel, summary } from "./reporting";
 
-const ink = "#17233A";
-const blue = "#376CDE";
-const muted = "#64748B";
+const ink = "#241913";
+const copper = "#A43E24";
+const muted = "#695B52";
+const pale = "#F4EDE6";
 const safe = (value: unknown, max = 1500) =>
   Array.from(String(value ?? "").slice(0, max))
     .map((char) =>
@@ -12,10 +13,10 @@ const safe = (value: unknown, max = 1500) =>
     .join("");
 const severityColor: Record<string, string> = {
   Critical: "#A61B31",
-  High: "#D14925",
-  Medium: "#BD8315",
-  Low: "#2C6A9B",
-  Informational: "#557081",
+  High: "#C45132",
+  Medium: "#96630E",
+  Low: "#3B7180",
+  Informational: "#695B52",
 };
 
 export async function renderReportPdf(
@@ -30,8 +31,8 @@ export async function renderReportPdf(
     size: "A4",
     margin: 48,
     info: {
-      Title: `MAS2 ${snapshot.type} Report`,
-      Author: "MAS 2.0",
+      Title: `MARS ${snapshot.type} Report`,
+      Author: "MARS",
       Subject: "Confidential assessment report",
     },
   });
@@ -44,7 +45,23 @@ export async function renderReportPdf(
   const pageWidth = 595.28;
   function addPage() {
     pdf.addPage();
-    pdf.rect(0, 0, pageWidth, 8).fill(blue);
+    pdf.rect(0, 0, pageWidth, 7).fill(copper);
+    pdf.circle(56, 31, 8).strokeColor(copper).lineWidth(1).stroke();
+    pdf
+      .moveTo(50, 35)
+      .lineTo(53, 27)
+      .lineTo(56, 32)
+      .lineTo(59, 27)
+      .lineTo(62, 35)
+      .strokeColor(copper)
+      .lineWidth(1.2)
+      .stroke();
+    pdf
+      .font("Helvetica-Bold")
+      .fontSize(9)
+      .fillColor(copper)
+      .text("MARS", 72, 25, { width: 70 });
+    pdf.y = 48;
     pdf.fillColor(ink).font("Helvetica").fontSize(10);
   }
   function heading(value: string) {
@@ -84,12 +101,24 @@ export async function renderReportPdf(
     pdf.moveDown(0.55);
   }
   addPage();
+  pdf.circle(475, 205, 86).fill("#E8B39A");
+  pdf.circle(475, 205, 77).fill("#C45132");
+  pdf.circle(452, 179, 16).fill("#A43E24");
+  pdf.circle(503, 225, 24).fill("#A43E24");
+  pdf.circle(486, 158, 9).fill("#A43E24");
+  pdf
+    .moveTo(360, 273)
+    .lineTo(555, 155)
+    .strokeColor("#B88B72")
+    .lineWidth(1.2)
+    .stroke();
+  pdf.y = 48;
   pdf
     .moveDown(5)
-    .fillColor(blue)
+    .fillColor(copper)
     .font("Helvetica-Bold")
     .fontSize(15)
-    .text("MAS 2.0  /  SECURITY INTELLIGENCE");
+    .text("MARS  /  INTELLIGENT SECURITY OPERATIONS");
   pdf
     .moveDown(1)
     .fillColor(ink)
@@ -102,7 +131,7 @@ export async function renderReportPdf(
         : pt
           ? "Relatório Técnico"
           : "Technical Report",
-      { width: 470 },
+      { width: 315 },
     );
   pdf
     .moveDown(1)
@@ -113,7 +142,7 @@ export async function renderReportPdf(
   pdf.moveDown(0.5).fontSize(11).text(safe(snapshot.assessment.name, 200));
   pdf
     .moveDown(3)
-    .strokeColor("#D9E3F2")
+    .strokeColor("#D7C5B8")
     .moveTo(48, pdf.y)
     .lineTo(547, pdf.y)
     .stroke();
@@ -165,7 +194,7 @@ export async function renderReportPdf(
   const y = pdf.y;
   cells.forEach(([severity, count], index) => {
     const x = 48 + index * 100;
-    pdf.roundedRect(x, y, cellWidth, 55, 6).fill("#F3F6FA");
+    pdf.roundedRect(x, y, cellWidth, 55, 6).fill(pale);
     pdf
       .fillColor(severityColor[severity] ?? ink)
       .font("Helvetica-Bold")
@@ -243,7 +272,7 @@ export async function renderReportPdf(
     );
   for (const finding of snapshot.findings) {
     if (pdf.y > 640) addPage();
-    pdf.roundedRect(48, pdf.y, 495, 23, 4).fill("#F3F6FA");
+    pdf.roundedRect(48, pdf.y, 495, 23, 4).fill(pale);
     pdf
       .fillColor(severityColor[finding.severity] ?? ink)
       .font("Helvetica-Bold")
@@ -291,13 +320,13 @@ export async function renderReportPdf(
   for (let index = 0; index < count; index++) {
     pdf.switchToPage(index);
     pdf.page.margins.bottom = 0;
-    pdf.strokeColor("#D9E3F2").moveTo(48, 798).lineTo(547, 798).stroke();
+    pdf.strokeColor("#D7C5B8").moveTo(48, 798).lineTo(547, 798).stroke();
     pdf
       .font("Helvetica")
       .fontSize(8)
       .fillColor(muted)
       .text(
-        `MAS 2.0  ·  ${pt ? "CONFIDENCIAL" : "CONFIDENTIAL"}  ·  ${reportId.slice(0, 8)} v${version}`,
+        `MARS  ·  ${pt ? "CONFIDENCIAL" : "CONFIDENTIAL"}  ·  ${reportId.slice(0, 8)} v${version}`,
         48,
         807,
         { width: 390, lineBreak: false },

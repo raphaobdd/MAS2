@@ -135,7 +135,7 @@ export function FindingsCenter() {
     <main className="risk-page">
       <header className="page-heading">
         <div>
-          <span className="eyebrow">MAS 2.0 · RISK OPERATIONS</span>
+          <span className="eyebrow">MARS · RISK OPERATIONS</span>
           <h1>{pt ? "Central de Achados" : "Findings Center"}</h1>
           <p>
             {pt

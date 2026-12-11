@@ -135,7 +135,7 @@ export default function Overview() {
                   <svg className="spark" viewBox="0 0 75 27" aria-hidden="true">
                     <polyline
                       fill="none"
-                      stroke="#427bff"
+                      stroke="#C45132"
                       strokeWidth="2"
                       points={agent.activity
                         .map((n, i) => `${i * 12},${27 - n * 2}`)

@@ -38,11 +38,11 @@
     "system": "System",
     "empty": "No matching records",
     "emptyDescription": "Adjust filters to see more demo data.",
-    "version": "Version 2.0 · Preview"
+    "version": "Workspace / Operations"
   },
   "overview": {
-    "eyebrow": "SECURITY COMMAND CENTER",
-    "title": "Enterprise Security Operations",
+    "eyebrow": "MARS / INTELLIGENT SECURITY OPERATIONS",
+    "title": "Security beyond the surface",
     "subtitle": "AI agents, assets, assessments and security posture in one platform.",
     "heroBadge": "Unified visibility across your digital estate",
     "heroAction": "Explore assets",
@@ -81,13 +81,13 @@
     }
   },
   "agents": {
-    "orchestrator": "Orchestrator",
+    "orchestrator": "ATLAS · Orchestrator Agent",
     "orchestratorDesc": "Coordinates tasks and routes work between agents.",
-    "security": "Security Agent",
+    "security": "ARES · Security Agent",
     "securityDesc": "Analyzes exposed surfaces and potential risks.",
-    "validation": "Validation Agent",
+    "validation": "PHOBOS · Validation Agent",
     "validationDesc": "Reviews findings and reduces false positives.",
-    "report": "Report Agent",
+    "report": "DEIMOS · Report Agent",
     "reportDesc": "Turns findings into clear reports.",
     "operational": "Demo active",
     "workflow": "Agent workflow",

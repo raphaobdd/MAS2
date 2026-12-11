@@ -113,7 +113,7 @@ export function FindingDetail({ id }: { id: string }) {
           <Link className="small-link" href="/findings">
             ← {pt ? "Achados" : "Findings"}
           </Link>
-          <span className="eyebrow">MAS 2.0 · FINDING DETAILS</span>
+          <span className="eyebrow">MARS · FINDING DETAILS</span>
           <h1>
             {detail?.title ?? (pt ? "Detalhes do achado" : "Finding details")}
           </h1>

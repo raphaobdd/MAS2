@@ -8,8 +8,9 @@ import { defaultLocale, type Locale } from "@/lib/i18n";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "MAS 2.0 | Security Operations",
-  description: "Enterprise security operations platform",
+  title: "MARS | Intelligent Security Operations",
+  description:
+    "Multi-Agent Reconnaissance & Security. Security beyond the surface.",
 };
 export default async function RootLayout({
   children,

@@ -6,6 +6,7 @@ import { useLocale } from "next-intl";
 import { useState } from "react";
 import { Logo } from "@/components/shared/logo";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { authClient } from "@/lib/auth-client";
 
 export function AuthForm({
@@ -54,11 +55,9 @@ export function AuthForm({
     <div className="auth-card panel">
       <Link href="/" className="auth-brand">
         <Logo />
-        <strong>
-          MAS <span>2.0</span>
-        </strong>
+        <strong>MARS</strong>
       </Link>
-      <span className="eyebrow">ENTERPRISE SECURITY</span>
+      <span className="eyebrow">INTELLIGENT SECURITY OPERATIONS</span>
       <h1>
         {mode === "register"
           ? pt
@@ -81,7 +80,7 @@ export function AuthForm({
         {mode === "register" && (
           <label htmlFor="auth-name">
             {pt ? "Nome" : "Name"}
-            <input
+            <Input
               id="auth-name"
               name="name"
               required
@@ -92,7 +91,7 @@ export function AuthForm({
         )}
         <label htmlFor="auth-email">
           Email
-          <input
+          <Input
             id="auth-email"
             name="email"
             type="email"
@@ -102,7 +101,7 @@ export function AuthForm({
         </label>
         <label htmlFor="auth-password">
           {pt ? "Senha" : "Password"}
-          <input
+          <Input
             id="auth-password"
             name="password"
             type="password"
@@ -134,8 +133,8 @@ export function AuthForm({
             ? "Já tem conta?"
             : "Already have an account?"
           : pt
-            ? "Novo no MAS 2.0?"
-            : "New to MAS 2.0?"}{" "}
+            ? "Novo no MARS?"
+            : "New to MARS?"}{" "}
         <Link
           href={`${mode === "register" ? "/login" : "/register"}${next ? `?next=${encodeURIComponent(next)}` : ""}`}
         >

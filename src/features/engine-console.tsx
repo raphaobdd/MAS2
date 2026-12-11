@@ -1,5 +1,11 @@
-﻿"use client";
+"use client";
 
+import {
+  Compass,
+  FileText,
+  IntersectThree,
+  ShieldChevron,
+} from "@phosphor-icons/react";
 import { useLocale } from "next-intl";
 import { useEffect, useState } from "react";
 import { AiProviderCenter } from "@/features/ai-provider-center";
@@ -93,6 +99,19 @@ type Tool = {
   maxRequests: number;
 };
 const agentOrder = ["orchestrator", "security", "validation", "report"];
+const agentIdentity = {
+  orchestrator: { name: "ATLAS", role: "Orchestrator Agent", icon: Compass },
+  security: { name: "ARES", role: "Security Agent", icon: ShieldChevron },
+  validation: {
+    name: "PHOBOS",
+    role: "Validation Agent",
+    icon: IntersectThree,
+  },
+  report: { name: "DEIMOS", role: "Report Agent", icon: FileText },
+} as const;
+function identity(id: string) {
+  return agentIdentity[id as keyof typeof agentIdentity];
+}
 export function EngineConsole({
   view,
 }: {
@@ -261,7 +280,7 @@ export function EngineConsole({
     <div className="engine-page">
       <div className="page-heading">
         <div>
-          <span className="eyebrow">MAS 2.0 · EVIDENCE ENGINE</span>
+          <span className="eyebrow">MARS · EVIDENCE ENGINE</span>
           <h1>{title}</h1>
           <p>
             {pt
@@ -303,15 +322,27 @@ export function EngineConsole({
         <>
           <div className="engine-agent-grid">
             {agents.map((agent) => {
+              const persona = identity(agent.id);
+              const AgentIcon = persona?.icon;
               const last = detail?.agentRuns
                 .filter((item) => item.agentId === agent.id)
                 .at(-1);
               return (
-                <div className="panel engine-agent" key={agent.id}>
+                <div
+                  className={`panel engine-agent agent-${agent.id}`}
+                  key={agent.id}
+                >
                   <div className="engine-agent-icon">
-                    {agentOrder.indexOf(agent.id) + 1}
+                    {AgentIcon ? (
+                      <AgentIcon size={23} weight="duotone" />
+                    ) : (
+                      agentOrder.indexOf(agent.id) + 1
+                    )}
                   </div>
-                  <h2>{agent.name}</h2>
+                  <h2>{persona?.name ?? agent.name}</h2>
+                  <span className="agent-role">
+                    {persona?.role ?? agent.name}
+                  </span>
                   <p>{agent.responsibility}</p>
                   <div className="engine-meta">
                     <span>
@@ -351,7 +382,7 @@ export function EngineConsole({
               {agentOrder.map((id, index) => (
                 <span key={id}>
                   {index > 0 && <b>→</b>}
-                  {id}
+                  {identity(id)?.name ?? id}
                 </span>
               ))}
             </div>
@@ -897,7 +928,10 @@ function AgentConfig({
   }, [agent.provider, agent.model, agent.inheritDefault, agent.limits]);
   return (
     <div className="engine-setting">
-      <strong>{agent.name}</strong>
+      <strong>
+        {identity(agent.id)?.name ?? agent.name} ·{" "}
+        {identity(agent.id)?.role ?? agent.name}
+      </strong>
       <label>
         <input
           type="checkbox"

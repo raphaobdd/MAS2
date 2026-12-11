@@ -112,7 +112,7 @@ export function ReportsConsole() {
     <main className="risk-page">
       <header className="page-heading">
         <div>
-          <span className="eyebrow">MAS 2.0 · PROFESSIONAL REPORTS</span>
+          <span className="eyebrow">MARS · PROFESSIONAL REPORTS</span>
           <h1>{pt ? "Relatórios" : "Reports"}</h1>
           <p>
             {pt

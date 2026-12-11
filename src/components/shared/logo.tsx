@@ -2,27 +2,34 @@ export function Logo() {
   return (
     <svg
       className="brand-mark"
-      viewBox="0 0 40 44"
+      viewBox="0 0 48 48"
       fill="none"
-      aria-label="MAS shield"
+      role="img"
+      aria-label="MARS"
     >
-      <path
-        d="M20 2 37 9v12c0 11-6.5 18-17 21C9.5 39 3 32 3 21V9L20 2Z"
-        fill="#427BFF"
-        fillOpacity=".14"
-        stroke="#427BFF"
-        strokeWidth="2"
+      <circle
+        cx="24"
+        cy="24"
+        r="20"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        opacity=".55"
       />
       <path
-        d="M11 27V15l9 7 9-7v12M20 22v10"
-        stroke="#8B5CF6"
-        strokeWidth="2.5"
+        d="M6 34c12 5 28 2 36-10"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        opacity=".6"
+      />
+      <path
+        d="m13 31 5-16 6 9 6-9 5 16"
+        stroke="currentColor"
+        strokeWidth="3"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
-      <circle cx="20" cy="12" r="2" fill="#427BFF" />
-      <circle cx="11" cy="30" r="2" fill="#427BFF" />
-      <circle cx="29" cy="30" r="2" fill="#427BFF" />
+      <circle cx="36" cy="11" r="2" fill="currentColor" />
     </svg>
   );
 }

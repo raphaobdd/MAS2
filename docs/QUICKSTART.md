@@ -82,3 +82,7 @@ Homologação em 10/12/2026: o laboratório HTTPS existente concluiu avaliação
 Na medição separada com um HAR sintético, o ZAP levou 25,7 s para ficar pronto, 0,5 s para importar, 2,7 s entre prontidão e coleta final de alertas, e 28,4 s no total dentro do script. A execução real do laboratório teve duração total de 31,0 s, sem medição separada de inicialização naquela execução. O registro técnico agora inclui esses tempos por operação.
 
 Em amostra ociosa de 10/12/2026, os três processos Node gerenciados do núcleo somaram 322,8 MiB de working set, e os processos PostgreSQL somaram 353,7 MiB. Nenhum processo ZAP foi detectado. São medidas pontuais desta máquina, sem garantia de consumo máximo.
+
+## Interface MARS
+
+Acesse http://localhost:3000 após `corepack pnpm mas:start`. Use o seletor de tema e idioma no cabeçalho; a navegação recolhe em telas pequenas e abre por teclado com Ctrl+B. Ctrl+K abre a busca de páginas. O nome comercial dos agentes é ATLAS, ARES, PHOBOS e DEIMOS; o fluxo Mock e os IDs técnicos permanecem iguais. A configuração visual está em [BRAND.md](BRAND.md). Para avaliar uma entrega visual, abra login, overview, avaliações, agentes, achados e relatórios nos temas claro/escuro. Não configure uma chave paga para testar o fluxo local.

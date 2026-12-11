@@ -98,7 +98,7 @@ export function reportText(snapshot: ReportSnapshot) {
   const pt = snapshot.language === "pt-BR";
   const metrics = summary(snapshot);
   const lines = [
-    `# MAS2 | ${snapshot.type === "Executive" ? (pt ? "Relatório Executivo" : "Executive Report") : pt ? "Relatório Técnico" : "Technical Report"}`,
+    `# MARS | ${snapshot.type === "Executive" ? (pt ? "Relatório Executivo" : "Executive Report") : pt ? "Relatório Técnico" : "Technical Report"}`,
     `${pt ? "Organização" : "Organization"}: ${snapshot.organization.name}`,
     `${pt ? "Avaliação" : "Assessment"}: ${snapshot.assessment.name}`,
     `${pt ? "Ativo" : "Asset"}: ${snapshot.asset.name}`,

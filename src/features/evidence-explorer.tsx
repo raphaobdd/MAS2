@@ -56,7 +56,7 @@ export function EvidenceExplorer({ id }: { id?: string }) {
     <main className="risk-page">
       <header className="page-heading">
         <div>
-          <span className="eyebrow">MAS 2.0 · EVIDENCE EXPLORER</span>
+          <span className="eyebrow">MARS · EVIDENCE EXPLORER</span>
           <h1>{pt ? "Explorador de Evidências" : "Evidence Explorer"}</h1>
           <p>
             {pt

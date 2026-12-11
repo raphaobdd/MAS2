@@ -38,11 +38,11 @@
     "system": "Sistema",
     "empty": "Nenhum registro encontrado",
     "emptyDescription": "Ajuste os filtros para ver mais dados demonstrativos.",
-    "version": "Versão 2.0 · Prévia"
+    "version": "Espaço / Operações"
   },
   "overview": {
-    "eyebrow": "CENTRAL DE OPERAÇÕES DE SEGURANÇA",
-    "title": "Operações de Segurança Empresarial",
+    "eyebrow": "MARS / OPERAÇÕES INTELIGENTES DE SEGURANÇA",
+    "title": "Segurança além da superfície",
     "subtitle": "Agentes de IA, ativos, avaliações e postura de segurança em uma só plataforma.",
     "heroBadge": "Visibilidade unificada do ambiente digital",
     "heroAction": "Explorar ativos",
@@ -81,13 +81,13 @@
     }
   },
   "agents": {
-    "orchestrator": "Orquestrador",
+    "orchestrator": "ATLAS · Agente Orquestrador",
     "orchestratorDesc": "Coordena tarefas e distribui o trabalho entre agentes.",
-    "security": "Agente de Segurança",
+    "security": "ARES · Agente de Segurança",
     "securityDesc": "Analisa superfícies expostas e riscos potenciais.",
-    "validation": "Agente de Validação",
+    "validation": "PHOBOS · Agente de Validação",
     "validationDesc": "Revisa achados e reduz falsos positivos.",
-    "report": "Agente de Relatórios",
+    "report": "DEIMOS · Agente de Relatórios",
     "reportDesc": "Transforma achados em relatórios claros.",
     "operational": "Ativo na demonstração",
     "workflow": "Fluxo dos agentes",

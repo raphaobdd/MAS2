@@ -53,3 +53,7 @@ Na conclusão da MAS2-008, ZAP ainda não estava operacional: havia apenas Java 
 ## MAS2-008.1 — ZAP Runtime & Homologation
 
 Homologada no laboratório HTTPS local: ZAP 2.17.1 e Temurin JRE 21 portáteis, add-on Import/Export 0.22.0, namespace de rede WSL2 sem saída, execução sob demanda e importação HAR sem replay. O fluxo técnico Mock registrou quatro ferramentas, quatro evidências, alerta passivo real, correlação de achado e relatório técnico. O runtime falha fechado se software ou isolamento não estiverem disponíveis. Alvos externos, scanners ativos, IA paga e Nuclei permanecem fora do escopo.
+
+## MAS2-008.2 — MARS Rebranding
+
+Identidade MARS, logotipo e favicon vetoriais, tokens claro/escuro, componentes shadcn, navegação Sidebar, dashboard operacional e nomes ATLAS/ARES/PHOBOS/DEIMOS implementados na apresentação. PDFs recebem a marca; dados, IDs persistidos, comandos `mas:*` e controles de segurança permanecem estáveis. A etapa não inicia MAS2-009. Limitações e critérios visuais constam em [BRAND.md](BRAND.md).

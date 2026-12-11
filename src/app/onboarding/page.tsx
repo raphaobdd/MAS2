@@ -6,6 +6,7 @@ import { useLocale } from "next-intl";
 import { useState } from "react";
 import { Logo } from "@/components/shared/logo";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { authClient } from "@/lib/auth-client";
 
 export default function OnboardingPage() {
@@ -51,11 +52,9 @@ export default function OnboardingPage() {
     <div className="auth-card panel">
       <Link href="/" className="auth-brand">
         <Logo />
-        <strong>
-          MAS <span>2.0</span>
-        </strong>
+        <strong>MARS</strong>
       </Link>
-      <span className="eyebrow">WORKSPACE SETUP</span>
+      <span className="eyebrow">INTELLIGENT SECURITY OPERATIONS</span>
       <h1>{pt ? "Crie sua organização" : "Create your organization"}</h1>
       <p>
         {pt
@@ -65,7 +64,7 @@ export default function OnboardingPage() {
       <form action={create} className="operational-form">
         <label htmlFor="org-name">
           {pt ? "Nome da organização" : "Organization name"}
-          <input
+          <Input
             id="org-name"
             name="name"
             required
@@ -75,7 +74,7 @@ export default function OnboardingPage() {
         </label>
         <label htmlFor="org-description">
           {pt ? "Descrição" : "Description"}
-          <input id="org-description" name="description" maxLength={1000} />
+          <Input id="org-description" name="description" maxLength={1000} />
         </label>
         {error && <output className="form-error">{error}</output>}
         <Button type="submit" disabled={busy}>

@@ -33,7 +33,7 @@ export function InvitationForm({ token }: { token: string }) {
   }
   return (
     <div className="auth-card panel">
-      <span className="eyebrow">MAS 2.0 · INVITATION</span>
+      <span className="eyebrow">MARS · INVITATION</span>
       <h1>{pt ? "Aceitar convite" : "Accept invitation"}</h1>
       <p>
         {pt
